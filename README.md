@@ -15,10 +15,10 @@ Then open `http://localhost:8000`. On Windows, `start-local.bat` starts the site
 ## Supabase setup
 
 1. Set the public Supabase URL and publishable/anon key in `js/config.js`. Never put a service-role key in browser code.
-2. Keep the existing `services`, `orders`, `admins`, and private `order-files` bucket. Public prices and the order guide both use visible rows in `services`; maintain prices in `admin.html`.
+2. Keep the existing `services`, `orders`, and `admins` data. Public prices and the order guide both use visible rows in `services`; maintain prices in `admin.html`.
 3. Apply `supabase/migrations/20261124_quote_request_flow.sql` to the existing database. It adds quote/contact fields, readable order references, the quote-creation and tracking RPCs, status timestamps, and storage-bucket file limits.
 4. Apply `supabase/migrations/20261124_seed_public_services.sql`. It adds a public read policy for visible services and inserts any missing entries from the existing published price list without overwriting services already managed in Supabase. If a matching service already exists but is hidden, publish it from the Admin Services tab if it should appear publicly.
-5. Configure `order-files` as a private bucket that allows uploads under `{auth-user-id}/{order-id}/...`; the migration removes MIME-type filtering and sets a 10 MB per-object limit. The site also caps a request at 10 files and 40 MB total in `js/config.js`.
+5. Apply `supabase/migrations/20261205_ensure_order_files_bucket.sql` to create or repair the private `order-files` bucket with a 10 MB per-object limit and no MIME-type filtering. Configure its existing storage policies to allow uploads under `{auth-user-id}/{order-id}/...`; the site also caps a request at 10 files and 40 MB total in `js/config.js`.
 6. Enable Supabase Anonymous Sign-Ins for customers and Email sign-in for the owner. Keep the existing admin-only read/update policies for orders and storage. The quote RPC verifies the authenticated customer ID and uploaded file paths.
 7. Make sure `services` permits public reads only for visible rows and the admin account is authorized in `admins`.
 8. Apply `supabase/migrations/20261205_create_order_page_classifications.sql` to add admin-only page classification storage using the existing `public.is_admin()` check.
@@ -106,5 +106,6 @@ Supabase Free projects can pause after a period of inactivity. A scheduled keep-
 - `js/admin-pdf-review.js` — private admin PDF review, saved classifications, and estimate updates.
 - `js/print-pricing.js` — centralized printing rates and shared estimate calculator.
 - `supabase/migrations/20261124_quote_request_flow.sql` — quote workflow schema and RPCs.
+- `supabase/migrations/20261205_ensure_order_files_bucket.sql` — private order file bucket configuration.
 - `supabase/migrations/20261205_create_order_page_classifications.sql` — admin-only PDF page review records.
 - `supabase/functions/cleanup-order-files/` — scheduled file-retention function.
