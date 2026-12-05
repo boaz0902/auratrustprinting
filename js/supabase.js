@@ -166,3 +166,89 @@ export async function getSignedUrl(path) {
   if (error) throw error;
   return data.signedUrl;
 }
+
+export async function downloadOrderFile(path) {
+  const { data, error } = await requireSupabase().storage.from("order-files").download(path);
+  if (error) throw error;
+  if (!(data instanceof Blob)) throw new Error("The requested order file could not be downloaded.");
+  return data;
+}
+
+const pageClassificationFields = "id,order_id,storage_path,page_number,auto_classification,corrected_classification,reviewed_by,reviewed_at,created_at,updated_at";
+const pageClassificationValues = [
+  "FULL-PAGE COLOR",
+  "HALF-PAGE COLOR",
+  "BLACK & WHITE",
+  "NEEDS REVIEW"
+];
+
+export async function getOrderPageClassifications(orderId, storagePath) {
+  const { data, error } = await requireSupabase()
+    .from("order_page_classifications")
+    .select(pageClassificationFields)
+    .eq("order_id", orderId)
+    .eq("storage_path", storagePath)
+    .order("page_number", { ascending: true });
+  if (error) throw error;
+  return data || [];
+}
+
+export async function insertMissingOrderPageClassifications(rows) {
+  if (!rows.length) return [];
+  const { data, error } = await requireSupabase()
+    .from("order_page_classifications")
+    .upsert(rows, {
+      onConflict: "order_id,storage_path,page_number",
+      ignoreDuplicates: true
+    })
+    .select(pageClassificationFields);
+  if (error) throw error;
+  return data || [];
+}
+
+export async function refreshAutomaticPageClassification(record, classification) {
+  if (!pageClassificationValues.includes(classification)) {
+    throw new TypeError("Unsupported automatic page classification.");
+  }
+  const { data, error } = await requireSupabase()
+    .from("order_page_classifications")
+    .update({
+      auto_classification: classification,
+      updated_at: new Date().toISOString()
+    })
+    .eq("id", record.id)
+    .eq("order_id", record.order_id)
+    .eq("storage_path", record.storage_path)
+    .eq("page_number", record.page_number)
+    .is("corrected_classification", null)
+    .select(pageClassificationFields)
+    .maybeSingle();
+  if (error) throw error;
+  return data;
+}
+
+export async function saveOrderPageCorrection(record, classification, userId) {
+  if (!userId) throw new Error("The current admin session could not be verified.");
+  if (classification !== null && !pageClassificationValues.includes(classification)) {
+    throw new TypeError("Unsupported page classification.");
+  }
+
+  const now = new Date().toISOString();
+  const { data, error } = await requireSupabase()
+    .from("order_page_classifications")
+    .update({
+      corrected_classification: classification,
+      reviewed_by: classification === null ? null : userId,
+      reviewed_at: classification === null ? null : now,
+      updated_at: now
+    })
+    .eq("id", record.id)
+    .eq("order_id", record.order_id)
+    .eq("storage_path", record.storage_path)
+    .eq("page_number", record.page_number)
+    .select(pageClassificationFields)
+    .maybeSingle();
+  if (error) throw error;
+  if (!data) throw new Error("No saved page record was updated. Reload the order and try again.");
+  return data;
+}

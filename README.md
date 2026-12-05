@@ -17,11 +17,21 @@ Then open `http://localhost:8000`. On Windows, `start-local.bat` starts the site
 1. Set the public Supabase URL and publishable/anon key in `js/config.js`. Never put a service-role key in browser code.
 2. Keep the existing `services`, `orders`, `admins`, and private `order-files` bucket. Public prices and the order guide both use visible rows in `services`; maintain prices in `admin.html`.
 3. Apply `supabase/migrations/20261124_quote_request_flow.sql` to the existing database. It adds quote/contact fields, readable order references, the quote-creation and tracking RPCs, status timestamps, and storage-bucket file limits.
-4. Configure `order-files` as a private bucket that allows uploads under `{auth-user-id}/{order-id}/...`; the migration removes MIME-type filtering and sets a 10 MB per-object limit. The site also caps a request at 10 files and 40 MB total in `js/config.js`.
-5. Enable Supabase Anonymous Sign-Ins for customers and Email sign-in for the owner. Keep the existing admin-only read/update policies for orders and storage. The quote RPC verifies the authenticated customer ID and uploaded file paths.
-6. Make sure `services` permits public reads only for visible rows and the admin account is authorized in `admins`.
+4. Apply `supabase/migrations/20261124_seed_public_services.sql`. It adds a public read policy for visible services and inserts any missing entries from the existing published price list without overwriting services already managed in Supabase. If a matching service already exists but is hidden, publish it from the Admin Services tab if it should appear publicly.
+5. Configure `order-files` as a private bucket that allows uploads under `{auth-user-id}/{order-id}/...`; the migration removes MIME-type filtering and sets a 10 MB per-object limit. The site also caps a request at 10 files and 40 MB total in `js/config.js`.
+6. Enable Supabase Anonymous Sign-Ins for customers and Email sign-in for the owner. Keep the existing admin-only read/update policies for orders and storage. The quote RPC verifies the authenticated customer ID and uploaded file paths.
+7. Make sure `services` permits public reads only for visible rows and the admin account is authorized in `admins`.
+8. Apply `supabase/migrations/20261205_create_order_page_classifications.sql` to add admin-only page classification storage using the existing `public.is_admin()` check.
 
 The order wizard accepts any file extension. `fileTypeCategories` in `js/config.js` is the single extension-to-category map; unknown extensions receive the custom-job guide. Service names, variants, and prices come from Supabase. Missing catalog prices display **Staff will quote**. Every estimate is informational; staff sets the final price in Admin.
+
+PDF files are read locally in the browser with PDF.js before submission. The order page shows the page count and lazy-loaded, low-resolution thumbnails; previewing does not upload the file or change the order submission flow. PDF.js and its matching worker are loaded from a pinned jsDelivr release.
+
+Each PDF page is rendered once at thumbnail resolution and analyzed from its canvas pixels. The detector treats pixels with chroma below 20 or saturation below 10% as grayscale; it labels a page **COLOR** at 40 or more meaningful color pixels and at least 0.15% color coverage, **BLACK & WHITE** below 10 pixels or 0.01% coverage, and **NEEDS REVIEW** between those thresholds. Thumbnails are retained as compressed images, displayed on demand, and released when they leave view or the file is removed.
+
+Color pages are classified by paper dimensions and occupied content regions. A4/A5 dimensions are matched in either orientation within a 3% tolerance. Coverage ignores 4% outer margins, uses a 20×28 grid, and counts a region only when at least 1.5% of its pixels (and at least 4 pixels) differ from white by 24 or more channel levels. A4 coverage from 32–68% is **HALF-PAGE COLOR**, at least 72% is **FULL-PAGE COLOR**, and ambiguous coverage is **NEEDS REVIEW**. Color on A5 is **HALF-PAGE COLOR**; **BLACK & WHITE** always takes priority.
+
+Automatic PDF printing estimates use the centralized page rates in `js/print-pricing.js`: full-page color ₱20, half-page color ₱5, and black & white ₱3. Pages marked **NEEDS REVIEW** are excluded from subtotals. The upload step shows each PDF’s estimate and a combined estimate; unresolved or still-analyzing pages are identified, and the displayed amount remains an estimate until staff verifies it. Non-PDF files are not included.
 
 ## Configure automatic file cleanup
 
@@ -71,6 +81,8 @@ The function responds with the number of orders processed and files deleted. Rev
 
 Open `admin.html` and sign in with the authorized owner account. The Orders tab shows customer contact details, service selections, order notes, estimates, and time-limited download links. Staff can set the final price, add an internal note, copy a ready-to-send message, and move orders through New, Quoted, Awaiting payment, Paid, Printing, Ready for pickup, Completed, or Cancelled.
 
+PDF order files also have an expandable Smart Printing Review panel. It downloads each private file through the authenticated Supabase Storage client, loads page records from `order_page_classifications`, and analyzes pages locally with PDF.js. Automatic classifications are inserted without overwriting existing rows; refreshed automatic results update only records without a manual correction. Admin changes and restores are saved with the authenticated user and review timestamp. Per-file and combined estimates reuse `js/print-pricing.js`; unresolved pages remain pending and are excluded from the subtotal. These estimates are informational and do not change an order's `estimated_total` or `final_total`.
+
 Use **Export CSV** from the Orders tab once a week and keep the downloaded file with business records. Do not store exports in a publicly accessible folder.
 
 ## Free-tier reliability
@@ -91,5 +103,8 @@ Supabase Free projects can pause after a period of inactivity. A scheduled keep-
 - `admin.html` — price management and order/quote management.
 - `js/config.js` — browser-safe Supabase settings, file limits, and extension categories.
 - `js/supabase.js` — shared auth, price, storage, and order helpers.
+- `js/admin-pdf-review.js` — private admin PDF review, saved classifications, and estimate updates.
+- `js/print-pricing.js` — centralized printing rates and shared estimate calculator.
 - `supabase/migrations/20261124_quote_request_flow.sql` — quote workflow schema and RPCs.
+- `supabase/migrations/20261205_create_order_page_classifications.sql` — admin-only PDF page review records.
 - `supabase/functions/cleanup-order-files/` — scheduled file-retention function.

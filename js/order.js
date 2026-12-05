@@ -1,5 +1,11 @@
 import { fileTypeCategories, orderLimits } from "./config.js";
 import {
+  getPdfPreviewSummaries,
+  mountPdfPreview,
+  releasePdfPreview
+} from "./pdf-preview.js";
+import { calculatePrintingSummary, formatPrintPrice, printPricing } from "./print-pricing.js";
+import {
   createQuoteOrder,
   ensureAnonymousCustomer,
   getPublicPriceData,
@@ -53,6 +59,7 @@ function setStep(step) {
 }
 
 function releaseFileResources(entry) {
+  releasePdfPreview(entry.id);
   if (entry.previewUrl) URL.revokeObjectURL(entry.previewUrl);
   entry.previewUrl = null;
 }
@@ -65,6 +72,83 @@ function validateFile(file) {
   return "";
 }
 
+function isPdfFile(file) {
+  return file.type === "application/pdf" || /\.pdf$/i.test(file.name);
+}
+
+function appendPrintingSummaryLine(container, text, className = "") {
+  const line = document.createElement("p");
+  if (className) line.className = className;
+  line.textContent = text;
+  container.append(line);
+}
+
+function renderPrintingSummary() {
+  const section = document.querySelector("#printing-summary");
+  const lines = document.querySelector("#printing-summary-lines");
+  const note = document.querySelector("#printing-summary-note");
+  section.hidden = files.length === 0;
+  lines.replaceChildren();
+  note.textContent = "";
+  if (section.hidden) return;
+
+  const pdfFileCount = files.filter((entry) => isPdfFile(entry.file)).length;
+  const unsupportedFileCount = files.length - pdfFileCount;
+  if (!pdfFileCount) {
+    appendPrintingSummaryLine(lines, "No PDF pages are available for automatic price calculation.");
+    note.textContent = "Automatic pricing analysis is currently available for analyzed PDFs only. Other file types are not included.";
+    return;
+  }
+
+  const summary = calculatePrintingSummary(getPdfPreviewSummaries());
+  Object.entries(printPricing).forEach(([classification, pricing]) => {
+    const count = summary.counts[classification];
+    appendPrintingSummaryLine(
+      lines,
+      `${pricing.label}: ${count} × ${formatPrintPrice(pricing.unitPrice)} = ${formatPrintPrice(summary.categorySubtotals[classification])}`
+    );
+  });
+  appendPrintingSummaryLine(lines, `Pages needing review: ${summary.pagesNeedingReview}`);
+  if (summary.pagesNeedingReview > 0) {
+    appendPrintingSummaryLine(
+      lines,
+      `Pending review: ${summary.pagesNeedingReview} ${summary.pagesNeedingReview === 1 ? "page" : "pages"}`
+    );
+  }
+
+  if (summary.pagesPendingAnalysis > 0) {
+    appendPrintingSummaryLine(lines, `Pages still analyzing: ${summary.pagesPendingAnalysis}`);
+  }
+  if (summary.filesPendingAnalysis > 0) {
+    appendPrintingSummaryLine(lines, `PDF files being analyzed: ${summary.filesPendingAnalysis}`);
+  }
+  if (summary.filesNeedingManualReview > 0) {
+    appendPrintingSummaryLine(lines, `PDF files needing manual review: ${summary.filesNeedingManualReview}`);
+  }
+
+  if (summary.hasPricedPages) {
+    appendPrintingSummaryLine(lines, `Estimated subtotal: ${formatPrintPrice(summary.subtotal)}`, "printing-summary-total");
+  } else if (summary.pagesNeedingReview > 0 || summary.filesNeedingManualReview > 0) {
+    appendPrintingSummaryLine(lines, "Estimated subtotal: Not available until pages are manually resolved.", "printing-summary-total");
+  } else {
+    appendPrintingSummaryLine(lines, "Estimated subtotal: Not available until PDF analysis completes.", "printing-summary-total");
+  }
+
+  if (
+    summary.pagesNeedingReview > 0
+    || summary.pagesPendingAnalysis > 0
+    || summary.filesPendingAnalysis > 0
+    || summary.filesNeedingManualReview > 0
+  ) {
+    note.textContent = "This is a partial estimate only. Pages needing review or still being analyzed are excluded; the final price may change after admin verification.";
+  } else {
+    note.textContent = "This is an estimate for analyzed PDF pages only. Staff confirms the final price.";
+  }
+  if (unsupportedFileCount > 0) {
+    note.textContent += " Non-PDF files are not included in automatic pricing.";
+  }
+}
+
 function renderFileList() {
   const list = document.querySelector("#file-list");
   list.innerHTML = files.map((entry) => {
@@ -74,13 +158,21 @@ function renderFileList() {
       <div class="file-meta"><strong>${escapeHtml(entry.file.name)}</strong><span>${formatSize(entry.file.size)}</span></div>
       <span class="extension-badge">.${escapeHtml(ext)}</span>
       <button type="button" class="remove-file" data-remove-file="${escapeHtml(entry.id)}" aria-label="Remove ${escapeHtml(entry.file.name)}">×</button>
+      <div class="pdf-preview-host" data-pdf-preview="${escapeHtml(entry.id)}"></div>
     </article>`;
   }).join("");
+  files.forEach((entry) => {
+    const previewHost = list.querySelector(`[data-pdf-preview="${CSS.escape(entry.id)}"]`);
+    if (previewHost) mountPdfPreview(entry, previewHost);
+  });
+  renderPrintingSummary();
   document.querySelector("#file-count").textContent = `${files.length} / ${orderLimits.maxFiles} file${files.length === 1 ? "" : "s"}`;
   document.querySelector("#upload-next").disabled = files.length === 0;
   document.querySelector("#upload-limits").textContent =
     `Up to ${orderLimits.maxFiles} files, ${orderLimits.maxFileSizeMB} MB each and ${orderLimits.maxTotalSizeMB} MB total. We welcome any file type.`;
 }
+
+document.addEventListener("pdf-print-pricing-change", renderPrintingSummary);
 
 function addFiles(selectedFiles) {
   const error = document.querySelector("#upload-error");

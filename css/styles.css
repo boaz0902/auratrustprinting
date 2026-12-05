@@ -361,6 +361,38 @@ h1, h2, h3 { font-family: "Sora", sans-serif; letter-spacing: -.045em; }
 .form-message { min-height: 18px; margin-top: 10px; color: #b65c61; font-size: 11px; }
 .file-list { display: grid; gap: 8px; margin-top: 14px; }
 .upload-file { display: grid; grid-template-columns: 44px minmax(0,1fr) auto 38px; align-items: center; gap: 11px; padding: 13px; border: 1px solid #e8dfd0; border-radius: 13px; background: #fffefa; }
+.pdf-preview-host { grid-column: 1 / -1; min-width: 0; }
+.pdf-preview { padding-top: 12px; border-top: 1px solid #eee6d9; }
+.pdf-preview-heading { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 5px 16px; color: #746d60; font-size: 10px; }
+.pdf-preview-heading p { display: flex; flex-wrap: wrap; gap: 5px; margin: 0; }
+.pdf-preview-filename strong,.pdf-preview-count { color: #26332d; }
+.pdf-preview-status { margin: 7px 0; color: #817969; font-size: 10px; }
+.pdf-file-pricing { display: grid; gap: 5px; margin-top: 12px; padding: 12px; border: 1px solid #e8dfd0; border-radius: 10px; background: #f8f3e9; }
+.pdf-file-pricing h4 { margin: 0; color: #806743; font-size: 10px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; }
+.pdf-file-pricing-content { display: grid; gap: 3px; }
+.pdf-file-pricing-content p { margin: 0; color: #625d53; font-size: 10px; line-height: 1.5; }
+.pdf-file-pricing-content .pdf-file-pricing-total { margin-top: 4px; color: #26332d; font-weight: 800; }
+.pdf-file-pricing-content .pdf-file-pricing-notice { margin-top: 3px; color: #8d6320; }
+.pdf-preview-pages { display: grid; grid-template-columns: repeat(auto-fill,minmax(130px,1fr)); gap: 10px; }
+.pdf-page-preview { min-width: 0; margin: 0; padding: 8px; border: 1px solid #eee6d9; border-radius: 9px; background: #fff; text-align: center; }
+.pdf-page-canvas-container { min-height: 120px; display: grid; place-items: center; overflow: hidden; background: #f8f6f1; }
+.pdf-page-thumbnail { display: block; width: 100%; max-height: 220px; object-fit: contain; box-shadow: 0 2px 8px rgba(38,51,45,.12); }
+.pdf-page-placeholder { padding: 8px; color: #817969; font-size: 9px; }
+.pdf-page-preview figcaption { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 7px; margin-top: 7px; }
+.pdf-page-number { color: #806743; font-size: 9px; font-weight: 700; }
+.pdf-page-classification { padding: 4px 7px; border-radius: 99px; font-size: 8px; font-weight: 800; letter-spacing: .03em; }
+.pdf-page-classification.is-pending { color: #66717d; background: #edf1f5; }
+.pdf-page-classification.is-full-page-color { color: #276143; background: #e6f4ea; }
+.pdf-page-classification.is-half-page-color { color: #325f86; background: #e8f1fa; }
+.pdf-page-classification.is-black-and-white { color: #625d53; background: #f0eee9; }
+.pdf-page-classification.is-needs-review { color: #8d6320; background: #fff2d6; }
+.printing-summary { display: grid; gap: 8px; margin-top: 18px; padding: 18px; border: 1px solid #dfe7dd; border-radius: 14px; background: #f7faf6; }
+.printing-summary[hidden] { display: none; }
+.printing-summary h3 { margin: 0; color: #26332d; font-size: 14px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; }
+.printing-summary-lines { display: grid; gap: 4px; }
+.printing-summary-lines p,.printing-summary-note { margin: 0; color: #625d53; font-size: 11px; line-height: 1.55; }
+.printing-summary-lines .printing-summary-total { margin-top: 5px; color: #26332d; font-size: 13px; font-weight: 800; }
+.printing-summary-note { color: #8d6320; }
 .file-icon { width: 44px; height: 44px; display: grid; place-items: center; color: #806743; border-radius: 9px; background: #f2ecdf; font-size: 8px; font-weight: 800; }
 .file-meta { min-width: 0; display: grid; gap: 3px; }
 .file-meta strong { overflow: hidden; font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
@@ -489,7 +521,52 @@ h1, h2, h3 { font-family: "Sora", sans-serif; letter-spacing: -.045em; }
 .order-status-select { min-height: 38px; padding: 7px 9px; border: 1px solid #dfe6ef; border-radius: 8px; background: white; }
 .order-status-select:focus-visible { outline: 3px solid rgba(128,103,67,.35); outline-offset: 2px; }
 .order-items { display: grid; gap: 6px; margin-top: 12px; }
-.order-item-row { display: flex; justify-content: space-between; gap: 10px; padding: 8px; border-radius: 8px; background: white; font-size: 10px; }
+.order-item-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; padding: 8px; border-radius: 8px; background: white; font-size: 10px; }
+.order-item-main { min-width: 0; flex: 1; display: grid; gap: 4px; }
+.order-item-main > span { color: #8794a3; line-height: 1.6; }
+.admin-pdf-review { margin-top: 5px; border: 1px solid #e5ebf4; border-radius: 9px; background: #fbfcff; }
+.admin-pdf-review > summary { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; padding: 10px; color: #455260; cursor: pointer; font-size: 10px; font-weight: 700; }
+.admin-pdf-review > summary::marker { color: #806743; }
+.admin-pdf-review-summary-state { color: #8794a3; font-size: 9px; font-weight: 500; }
+.admin-pdf-review-body { display: grid; gap: 9px; padding: 0 10px 10px; }
+.admin-pdf-review-notice,.admin-pdf-review-status { margin: 0; color: #788493; font-size: 9px; line-height: 1.5; }
+.admin-pdf-review-notice { color: #8d6320; }
+.admin-pdf-review-status.is-error { color: #b65c61; }
+.admin-pdf-review-retry { justify-self: start; }
+.admin-pdf-pages { display: grid; grid-template-columns: repeat(auto-fill,minmax(170px,1fr)); gap: 9px; }
+.admin-pdf-page { min-width: 0; display: grid; align-content: start; gap: 7px; padding: 8px; border: 1px solid #e5ebf4; border-radius: 8px; background: white; }
+.admin-pdf-page-preview { min-height: 150px; display: grid; place-items: center; overflow: hidden; background: #f3f5f8; }
+.admin-pdf-page-thumbnail { display: block; width: 100%; max-height: 260px; object-fit: contain; }
+.admin-pdf-page-placeholder { padding: 10px; color: #8794a3; font-size: 9px; text-align: center; }
+.admin-pdf-page-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 5px; }
+.admin-pdf-page-heading strong { color: #455260; font-size: 10px; }
+.admin-pdf-review-status { color: #2d7a63; font-size: 8px; font-weight: 700; }
+.admin-pdf-review-status.is-manual { color: #8d6320; }
+.admin-pdf-auto-classification { margin: 0; color: #788493; font-size: 9px; line-height: 1.5; }
+.admin-pdf-classification-field { display: grid; gap: 4px; color: #788493; font-size: 9px; }
+.admin-pdf-classification-field select { width: 100%; min-height: 36px; padding: 6px 8px; border: 1px solid #dfe6ef; border-radius: 7px; background: white; color: #455260; font: inherit; }
+.admin-pdf-classification-field select:focus-visible { outline: 3px solid rgba(128,103,67,.3); outline-offset: 2px; }
+.admin-pdf-review-order { margin-top: 12px; }
+.admin-smart-printing-review { display: grid; gap: 10px; padding: 14px; border: 1px solid #e5ebf4; border-radius: 12px; background: #fbfcff; }
+.admin-smart-printing-review h4,.admin-order-printing-summary h4 { margin: 0; color: #455260; font-size: 12px; }
+.admin-smart-printing-review > p,.admin-pdf-file-pricing p,.admin-order-printing-summary p { margin: 0; color: #788493; font-size: 9px; line-height: 1.55; }
+.admin-pdf-review-file { padding: 9px; border: 1px solid #e5ebf4; border-radius: 9px; background: white; }
+.admin-pdf-review-file > summary { cursor: pointer; color: #455260; font-size: 10px; font-weight: 700; }
+.admin-pdf-review-summary-state { display: block; margin-top: 3px; color: #8794a3; font-size: 8px; font-weight: 500; }
+.admin-pdf-review-status { margin: 8px 0; color: #788493; font-size: 9px; line-height: 1.5; }
+.admin-pdf-review-status[data-state="error"],.admin-pdf-review-status[data-state="partial"] { color: #b65c61; }
+.admin-pdf-file-pricing { display: grid; gap: 3px; margin: 9px 0; padding: 8px; border-radius: 7px; background: #f6f8fb; }
+.admin-pdf-file-pricing strong { color: #455260; font-size: 9px; }
+.admin-pdf-file-pricing .admin-pdf-file-subtotal,.admin-order-printing-total { color: #455260; font-weight: 700; }
+.admin-pdf-pricing-notice,.admin-order-printing-notice { color: #8d6320 !important; }
+.admin-pdf-review-pages { display: grid; grid-template-columns: repeat(auto-fill,minmax(170px,1fr)); gap: 9px; margin-top: 9px; }
+.admin-pdf-page-heading { margin: 0; color: #455260; font-size: 10px; }
+.admin-pdf-page-review-status { margin: 0; color: #2d7a63; font-size: 8px; font-weight: 700; }
+.admin-pdf-page-message { margin: 0; color: #788493; font-size: 9px; line-height: 1.5; }
+.admin-pdf-page-message.is-error { color: #b65c61; }
+.admin-pdf-page-retry,.admin-pdf-review-retry { justify-self: start; padding: 6px 9px; border: 1px solid #dfe6ef; border-radius: 7px; background: white; color: #455260; cursor: pointer; font-size: 9px; }
+.admin-order-printing-summary { display: grid; gap: 6px; margin-top: 12px; padding: 12px; border: 1px solid #e5ebf4; border-radius: 10px; background: #f6f8fb; }
+.admin-order-printing-summary [data-admin-order-printing-summary-body] { display: grid; gap: 4px; }
 .order-admin-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 .order-admin-actions .button { min-height: 38px; border: 0; }
 

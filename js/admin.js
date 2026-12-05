@@ -1,4 +1,5 @@
 import { isSupabaseConfigured } from "./supabase.js";
+import { disposeAdminPdfReview, mountAdminPdfReview } from "./admin-pdf-review.js";
 import {
   getAllOrders,
   getAllServices,
@@ -11,6 +12,7 @@ import {
   updateOrderQuote,
   updateOrderStatus
 } from "./supabase.js";
+import { calculatePrintingSummary, formatPrintPrice, printPricing } from "./print-pricing.js";
 
 const loginView = document.querySelector("#login-view");
 const dashboardView = document.querySelector("#dashboard-view");
@@ -24,6 +26,7 @@ const currency = new Intl.NumberFormat("en-PH", { minimumFractionDigits: 2, maxi
 const statuses = ["New", "Quoted", "Awaiting payment", "Paid", "Printing", "Ready for pickup", "Completed", "Cancelled"];
 let services = [];
 let orders = [];
+let adminUserId = null;
 let toastTimeout;
 
 function escapeHtml(value = "") {
@@ -230,10 +233,106 @@ function formatOrderDate(value) {
     : "Date unavailable";
 }
 
+function isPdfOrderItem(item) {
+  return String(item.fileType || "").toLowerCase() === "application/pdf"
+    || /\.pdf$/i.test(item.fileName || "");
+}
+
+function renderOrderItem(item) {
+  const fileActions = item.storagePath
+    ? `<button class="text-button" type="button" data-open-file="${escapeHtml(item.storagePath)}">Open / download</button>`
+    : "<span>File removed</span>";
+
+  return `<div class="order-item-row">
+    <div class="order-item-main">
+      <strong>${escapeHtml(item.fileName || "Order file")}</strong>
+      <span>${(Array.isArray(item.selections) ? item.selections : []).map((selection) => `${escapeHtml(selection.serviceName)} · ${escapeHtml(selection.optionLabel)} · ${escapeHtml(selection.quantity)} × ${escapeHtml(selection.unit)}${selection.pages ? ` · ${escapeHtml(selection.pages)} pages` : ""}`).join("<br>") || "Staff quote requested"}${item.notes ? `<br>File note: ${escapeHtml(item.notes)}` : ""}</span>
+    </div>
+    ${fileActions}
+  </div>`;
+}
+
+function orderHasPdf(order) {
+  return (Array.isArray(order.items) ? order.items : [])
+    .some((item) => item.storagePath && isPdfOrderItem(item));
+}
+
+function renderOrderPrintingSummary(orderId, files) {
+  const panel = Array.from(document.querySelectorAll("[data-admin-order-printing-summary]"))
+    .find((element) => element.dataset.adminOrderPrintingSummary === orderId);
+  if (!panel) return;
+  const body = panel.querySelector("[data-admin-order-printing-summary-body]");
+  const summary = calculatePrintingSummary(files);
+  body.replaceChildren();
+
+  for (const classification of Object.keys(printPricing)) {
+    const count = summary.counts[classification] || 0;
+    if (!count) continue;
+    const line = document.createElement("p");
+    line.textContent = `${classification}: ${count} × ${formatPrintPrice(printPricing[classification].unitPrice)} = ${formatPrintPrice(summary.categorySubtotals[classification])}`;
+    body.append(line);
+  }
+
+  if (summary.filesPendingAnalysis > 0) {
+    const line = document.createElement("p");
+    line.textContent = `PDFs awaiting analysis: ${summary.filesPendingAnalysis}`;
+    body.append(line);
+  }
+  if (summary.pagesPendingAnalysis > 0) {
+    const line = document.createElement("p");
+    line.textContent = `Pages awaiting saved classifications: ${summary.pagesPendingAnalysis}`;
+    body.append(line);
+  }
+  if (summary.pagesNeedingReview > 0) {
+    const line = document.createElement("p");
+    line.textContent = `Pages needing review: ${summary.pagesNeedingReview}`;
+    body.append(line);
+  }
+  if (summary.filesNeedingManualReview > 0) {
+    const line = document.createElement("p");
+    line.textContent = `PDFs needing attention: ${summary.filesNeedingManualReview}`;
+    body.append(line);
+  }
+
+  const incomplete = summary.pagesPendingAnalysis > 0
+    || summary.pagesNeedingReview > 0
+    || summary.filesPendingAnalysis > 0
+    || summary.filesNeedingManualReview > 0;
+  const total = document.createElement("p");
+  total.className = "admin-order-printing-total";
+  total.textContent = summary.hasPricedPages
+    ? `${incomplete ? "Estimated subtotal (incomplete)" : "Estimated subtotal"}: ${formatPrintPrice(summary.subtotal)}`
+    : "Estimated subtotal: Not available until pages are classified.";
+  body.append(total);
+
+  if (incomplete) {
+    const note = document.createElement("p");
+    note.className = "admin-order-printing-notice";
+    note.textContent = "This estimate is not the final order price and may change after admin review.";
+    body.append(note);
+  }
+}
+
+document.addEventListener("admin-pdf-pricing-change", (event) => {
+  const { orderId, files } = event.detail || {};
+  if (orderId && Array.isArray(files)) renderOrderPrintingSummary(orderId, files);
+});
+
+function disposeOrderPdfReviews(orderList) {
+  orderList.querySelectorAll("[data-admin-pdf-review-order]").forEach(disposeAdminPdfReview);
+}
+
+function clearOrderPdfReviews() {
+  const orderList = document.querySelector("#orders-list");
+  disposeOrderPdfReviews(orderList);
+  orderList.replaceChildren();
+}
+
 function renderOrders() {
   const filter = document.querySelector("#order-status-filter").value;
   const filtered = filter === "All" ? orders : orders.filter((order) => order.status === filter);
   const orderList = document.querySelector("#orders-list");
+  disposeOrderPdfReviews(orderList);
   if (!filtered.length) {
     orderList.innerHTML = '<div class="table-empty">No orders match this view.</div>';
     return;
@@ -245,10 +344,14 @@ function renderOrders() {
         <label class="sr-only" for="status-${escapeHtml(order.id)}">Order status</label>
         <select id="status-${escapeHtml(order.id)}" class="order-status-select" data-order-status="${escapeHtml(order.id)}" aria-label="Change status for ${escapeHtml(order.order_number)}">${statuses.map((status) => `<option ${status === order.status ? "selected" : ""}>${status}</option>`).join("")}</select>
       </div>
-      <div class="order-items">${(Array.isArray(order.items) ? order.items : []).map((item) => `
-        <div class="order-item-row"><div><strong>${escapeHtml(item.fileName || "Order file")}</strong><span>${(Array.isArray(item.selections) ? item.selections : []).map((selection) => `${escapeHtml(selection.serviceName)} · ${escapeHtml(selection.optionLabel)} · ${escapeHtml(selection.quantity)} × ${escapeHtml(selection.unit)}${selection.pages ? ` · ${escapeHtml(selection.pages)} pages` : ""}`).join("<br>") || "Staff quote requested"}${item.notes ? `<br>File note: ${escapeHtml(item.notes)}` : ""}</span></div>
-        ${item.storagePath ? `<button class="text-button" type="button" data-open-file="${escapeHtml(item.storagePath)}">Open / download</button>` : "<span>File removed</span>"}</div>
-      `).join("")}</div>
+      <div class="order-items">${(Array.isArray(order.items) ? order.items : []).map(renderOrderItem).join("")}</div>
+      ${orderHasPdf(order) ? `
+        <section class="admin-order-printing-summary" data-admin-order-printing-summary="${escapeHtml(order.id)}">
+          <h4>Smart Printing Estimate</h4>
+          <div data-admin-order-printing-summary-body><p>Expand the PDF review panels to load saved classifications.</p></div>
+        </section>
+        <div class="admin-pdf-review-order" data-admin-pdf-review-order="${escapeHtml(order.id)}"></div>
+      ` : ""}
       <p class="order-card-meta">Estimated: ${order.estimated_total == null ? "Staff quote required" : `₱${currency.format(Number(order.estimated_total))}`} · Final: ${order.final_total == null ? "Not quoted" : `₱${currency.format(Number(order.final_total))}`}</p>
       ${order.customer_notes ? `<p class="order-customer-notes"><strong>Customer notes:</strong> ${escapeHtml(order.customer_notes)}</p>` : ""}
       ${order.internal_note ? `<p class="order-internal-note"><strong>Internal note:</strong> ${escapeHtml(order.internal_note)}</p>` : ""}
@@ -262,6 +365,10 @@ function renderOrders() {
       </div>
     </article>
   `).join("");
+  orderList.querySelectorAll("[data-admin-pdf-review-order]").forEach((container) => {
+    const order = orders.find((item) => item.id === container.dataset.adminPdfReviewOrder);
+    if (order) mountAdminPdfReview(container, order, adminUserId);
+  });
 }
 
 function csvCell(value) {
@@ -303,9 +410,12 @@ if (!isSupabaseConfigured()) {
 } else {
   observeAuth(async (user) => {
     if (!user || user.is_anonymous) {
+      adminUserId = null;
+      clearOrderPdfReviews();
       showLogin();
       return;
     }
+    adminUserId = user.id;
     loginView.hidden = true;
     dashboardView.hidden = false;
     document.querySelector("#admin-email-label").textContent = user.email || "Signed in";
