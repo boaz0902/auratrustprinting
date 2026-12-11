@@ -74,5 +74,42 @@ Deno.serve(async (request) => {
     deletedFiles += paths.length;
   }
 
-  return response({ ordersProcessed: orders?.length || 0, filesDeleted: deletedFiles, retentionDays: configuredDays });
+  const { data: walkInUploads, error: walkInLoadError } = await client
+    .from("walkin_uploads")
+    .select("id,storage_path")
+    .lte("created_at", cutoff);
+
+  if (walkInLoadError) {
+    console.error("Could not load walk-in uploads due for file cleanup.", walkInLoadError);
+    return response({ error: "Could not load walk-in uploads due for cleanup." }, 500);
+  }
+
+  let walkInFilesDeleted = 0;
+  for (let offset = 0; offset < (walkInUploads || []).length; offset += 100) {
+    const uploads = (walkInUploads || []).slice(offset, offset + 100);
+    const paths = uploads.map((upload) => upload.storage_path);
+    const { error: removeError } = await client.storage.from("order-files").remove(paths);
+    if (removeError) {
+      console.error("Could not remove expired walk-in files.", removeError);
+      return response({ error: "Could not delete one or more walk-in files. Cleanup can be retried." }, 500);
+    }
+
+    const { error: deleteError } = await client
+      .from("walkin_uploads")
+      .delete()
+      .in("id", uploads.map((upload) => upload.id));
+    if (deleteError) {
+      console.error("Could not remove expired walk-in upload records.", deleteError);
+      return response({ error: "Walk-in files were removed but their records could not be updated." }, 500);
+    }
+    walkInFilesDeleted += paths.length;
+  }
+
+  return response({
+    ordersProcessed: orders?.length || 0,
+    filesDeleted: deletedFiles,
+    walkInUploadsProcessed: walkInUploads?.length || 0,
+    walkInFilesDeleted,
+    retentionDays: configuredDays
+  });
 });

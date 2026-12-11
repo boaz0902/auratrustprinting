@@ -95,6 +95,17 @@ export async function ensureAnonymousCustomer() {
   return data.user;
 }
 
+export async function ensureWalkInUploader() {
+  const client = requireSupabase();
+  const { data: { session }, error: sessionError } = await client.auth.getSession();
+  if (sessionError) throw sessionError;
+  if (session?.user) return session.user;
+  const { data, error } = await client.auth.signInAnonymously();
+  if (error) throw error;
+  if (!data.user) throw new Error("A secure upload session could not be created.");
+  return data.user;
+}
+
 export async function uploadOrderFile(userId, orderId, file, fileName = file.name) {
   const safeName = fileName.normalize("NFKC").replace(/[^a-zA-Z0-9._-]/g, "_");
   const path = `${userId}/${orderId}/${safeName}`;
@@ -151,6 +162,15 @@ export async function getAllOrders() {
   return data || [];
 }
 
+export async function getWalkInUploads() {
+  const { data, error } = await requireSupabase()
+    .from("walkin_uploads")
+    .select("id,batch_id,storage_path,file_name,file_type,file_size,created_at")
+    .order("created_at", { ascending: false });
+  if (error) throw error;
+  return data || [];
+}
+
 export async function updateOrderStatus(orderId, status) {
   const { error } = await requireSupabase().from("orders").update({ status }).eq("id", orderId);
   if (error) throw error;
@@ -167,6 +187,13 @@ export async function updateOrderQuote(orderId, finalPrice, internalNote, status
 
 export async function getSignedUrl(path) {
   const { data, error } = await requireSupabase().storage.from("order-files").createSignedUrl(path, 300);
+  if (error) throw error;
+  return data.signedUrl;
+}
+
+export async function getDownloadUrl(path) {
+  const { data, error } = await requireSupabase()
+    .storage.from("order-files").createSignedUrl(path, 300, { download: true });
   if (error) throw error;
   return data.signedUrl;
 }

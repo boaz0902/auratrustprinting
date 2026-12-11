@@ -11,7 +11,7 @@ values (
   'order-files',
   'order-files',
   false,
-  10485760,
+  52428800,
   null
 )
 on conflict (id) do update

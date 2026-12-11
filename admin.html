@@ -58,7 +58,7 @@
           <div class="dashboard-account"><span id="admin-email-label"></span><button id="logout-button" class="button button-outline" type="button">Log out</button></div>
         </div>
         <div id="dashboard-status" class="admin-message" role="status" aria-live="polite"></div>
-        <div class="admin-tabs" role="tablist" aria-label="Admin sections"><button id="prices-tab" class="admin-tab active" type="button" role="tab" aria-selected="true" aria-controls="prices-panel" data-admin-tab="services">Prices</button><button id="orders-tab" class="admin-tab" type="button" role="tab" aria-selected="false" aria-controls="orders-panel" data-admin-tab="orders">Orders</button></div>
+        <div class="admin-tabs" role="tablist" aria-label="Admin sections"><button id="prices-tab" class="admin-tab active" type="button" role="tab" aria-selected="true" aria-controls="prices-panel" data-admin-tab="services">Prices</button><button id="orders-tab" class="admin-tab" type="button" role="tab" aria-selected="false" aria-controls="orders-panel" data-admin-tab="orders">Orders</button><button id="walkin-tab" class="admin-tab" type="button" role="tab" aria-selected="false" aria-controls="walkin-panel" data-admin-tab="walkin">Walk-in uploads</button></div>
         <div id="prices-panel" role="tabpanel" aria-labelledby="prices-tab" data-admin-panel="services">
         <section class="service-editor" aria-labelledby="editor-title">
           <div class="editor-heading"><div><p class="admin-kicker">Service details</p><h2 id="editor-title">Add a service</h2></div><button id="cancel-edit" class="text-button" type="button" hidden>Cancel edit</button></div>
@@ -103,6 +103,16 @@
               </div>
             </div>
             <div id="orders-list"></div>
+          </div>
+        </section>
+        <section id="walkin-panel" role="tabpanel" aria-labelledby="walkin-tab" data-admin-panel="walkin" hidden>
+          <div class="service-manager">
+            <div class="service-list-heading">
+              <div><p class="admin-kicker">In-shop file drop</p><h2>Walk-in uploads</h2><p class="admin-export-note">Customers upload files here, then discuss their service with staff in person.</p></div>
+              <button id="refresh-walkin-uploads" class="button button-outline" type="button">Refresh uploads</button>
+            </div>
+            <div id="walkin-uploads-status" class="admin-message" role="status" aria-live="polite"></div>
+            <div id="walkin-uploads-list"></div>
           </div>
         </section>
       </section>

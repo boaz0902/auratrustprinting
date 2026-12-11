@@ -18,12 +18,13 @@ Then open `http://localhost:8000`. On Windows, `start-local.bat` starts the site
 2. Keep the existing `services`, `orders`, and `admins` data. Public prices and the order guide both use visible rows in `services`; maintain prices in `admin.html`.
 3. Apply `supabase/migrations/20261124_quote_request_flow.sql` to the existing database. It adds quote/contact fields, readable order references, the quote-creation and tracking RPCs, status timestamps, and storage-bucket file limits.
 4. Apply `supabase/migrations/20261124_seed_public_services.sql`. It adds a public read policy for visible services and inserts any missing entries from the existing published price list without overwriting services already managed in Supabase. If a matching service already exists but is hidden, publish it from the Admin Services tab if it should appear publicly.
-5. Apply `supabase/migrations/20261205_ensure_order_files_bucket.sql` to create or repair the private `order-files` bucket with a 10 MB per-object limit and no MIME-type filtering. Configure its existing storage policies to allow uploads under `{auth-user-id}/{order-id}/...`; the site also caps a request at 10 files and 40 MB total in `js/config.js`.
+5. Apply `supabase/migrations/20261205_ensure_order_files_bucket.sql` to create or repair the private `order-files` bucket with a 50 MB per-object limit and no MIME-type filtering. Configure its existing storage policies to allow uploads under `{auth-user-id}/{order-id}/...`; the walk-in page uses the same path format. The site caps a request at 10 files and 200 MB total in `js/config.js`. Set the Supabase project-wide upload limit to at least 50 MB as well.
 6. Enable Supabase Anonymous Sign-Ins for customers and Email sign-in for the owner. Keep the existing admin-only read/update policies for orders and storage. The quote RPC verifies the authenticated customer ID and uploaded file paths.
 7. Make sure `services` permits public reads only for visible rows and the admin account is authorized in `admins`.
 8. Apply `supabase/migrations/20261205_create_order_page_classifications.sql` to add admin-only page classification storage using the existing `public.is_admin()` check.
-9. Apply `supabase/migrations/20261211_simple_fulfillment_order_flow.sql` to add delivery address fields, server-side fulfillment and catalog validation, and per-customer submission throttling.
+9. Apply `supabase/migrations/20261211_simple_fulfillment_order_flow.sql` to add delivery address fields, server-side fulfillment and catalog validation, per-customer submission throttling, and the 50 MB per-file / 200 MB per-request limits.
 10. Apply `supabase/migrations/20261215_official_services_catalog.sql` to replace the public catalog with the official PDF services and prices, preserve matching service IDs, hide superseded catalog rows without deleting them, and enforce catalog minimum quantities on new orders.
+11. Apply `supabase/migrations/20261216_walkin_uploads.sql` to add admin-only walk-in upload records and update the private bucket limit. Share `walkin.html` as the QR destination. Customers can upload up to 10 files without entering contact details; staff can download them from the Walk-in uploads tab in `admin.html`. Keep the bucket private and ensure existing storage policies allow authenticated admins to read files and each uploader to upload within their own user-ID folder.
 
 The order wizard accepts the extensions listed in `fileTypeCategories` in `js/config.js`; the same allowlist is validated by the order RPC. The public price list, order options, and admin editor all use Supabase `services`. Variant prices can be fixed amounts or a `priceLabel` for a range, starting rate, or quotation-based amount; variant-specific units and minimum quantities are supported. In the Admin price editor, variants use `label | price or price description | unit | min=quantity | display=FREE`; leave the minimum field blank when it does not apply. Staff sets the final price in Admin. Configure `businessInfo.address`, `businessInfo.pickupInstructions`, and (if available) `businessInfo.directionsUrl` in `js/config.js` before advertising pickup; the page does not display placeholder addresses.
 
@@ -81,7 +82,7 @@ The cleanup Edge Function deletes files only after an order has remained **Compl
 
    Do not put the key in this file or commit it.
 
-The function responds with the number of orders processed and files deleted. Review its Edge Function logs periodically.
+The function responds with the number of completed/cancelled orders processed, order files deleted, walk-in uploads processed, and walk-in files deleted. Walk-in files use the same configured retention period, counted from upload time. Review its Edge Function logs periodically.
 
 ## Admin and weekly order export
 
@@ -105,6 +106,7 @@ Supabase Free projects can pause after a period of inactivity. A scheduled keep-
 
 - `index.html` — public price list and business information.
 - `order.html` — four-step quote request (upload, services, details, done).
+- `walkin.html` — upload-only page for in-shop customers arriving by QR code.
 - `track.html` — order reference and contact-number tracking.
 - `admin.html` — price management and order/quote management.
 - `js/config.js` — browser-safe Supabase settings, file limits, and extension categories.
@@ -117,4 +119,5 @@ Supabase Free projects can pause after a period of inactivity. A scheduled keep-
 - `supabase/migrations/20261205_create_order_page_classifications.sql` — admin-only PDF page review records.
 - `supabase/migrations/20261211_simple_fulfillment_order_flow.sql` — delivery contact fields and server-validated quote submission.
 - `supabase/migrations/20261215_official_services_catalog.sql` — official PDF catalog, legacy catalog visibility cleanup, and server-side minimum-quantity enforcement.
+- `supabase/migrations/20261216_walkin_uploads.sql` — walk-in upload records and admin-only access.
 - `supabase/functions/cleanup-order-files/` — scheduled file-retention function.

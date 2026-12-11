@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="referrer" content="strict-origin-when-cross-origin">
+    <meta name="description" content="Upload files for AuraTrust staff to review in the shop.">
+    <meta name="robots" content="noindex, nofollow">
+    <meta name="theme-color" content="#ffffff">
+    <title>In-Shop File Upload | AuraTrust Printing &amp; Digital Services</title>
+    <link rel="icon" type="image/png" href="assets/logos2.png">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Sora:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="css/styles.css">
+    <script type="module" src="js/walkin.js"></script>
+  </head>
+  <body>
+    <header class="site-header">
+      <nav class="nav-shell" aria-label="AuraTrust">
+        <a class="brand-lockup" href="index.html" aria-label="AuraTrust Printing and Digital Services">
+          <span class="brand-mark-crop"><img src="assets/logos2.png" alt=""></span>
+          <span class="brand-wordmark"><strong>AURATRUST</strong><small>PRINTING &amp; DIGITAL SERVICES</small></span>
+        </a>
+      </nav>
+    </header>
+    <main class="walkin-main">
+      <section class="walkin-shell" aria-labelledby="walkin-title">
+        <p class="eyebrow">AuraTrust · In-shop upload</p>
+        <h1 id="walkin-title">Send us your file.</h1>
+        <p class="walkin-intro">Upload your document for our staff to review. After uploading, please speak with our staff about the service you need.</p>
+        <p id="walkin-limits" class="walkin-limit-note"></p>
+        <label id="walkin-drop-zone" class="walkin-drop-zone" for="walkin-file-input" tabindex="0">
+          <span class="drop-zone-mark" aria-hidden="true">↑</span>
+          <strong>Select or drop your files here</strong>
+          <span>Documents, images, and design files are accepted.</span>
+        </label>
+        <input id="walkin-file-input" class="file-input-native" type="file" multiple aria-label="Choose files to upload">
+        <div id="walkin-file-list" class="walkin-file-list" aria-live="polite"></div>
+        <p id="walkin-error" class="form-message error" role="alert" aria-live="polite"></p>
+        <p id="walkin-status" class="form-message" role="status" aria-live="polite"></p>
+        <button id="walkin-submit" class="button button-gradient walkin-submit" type="button" disabled>Upload files <span aria-hidden="true">→</span></button>
+        <p class="walkin-privacy-note">Your files will be available to AuraTrust staff for review. Please upload only files needed for your print request.</p>
+      </section>
+    </main>
+  </body>
+</html>

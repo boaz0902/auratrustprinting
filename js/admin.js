@@ -3,7 +3,9 @@ import { disposeAdminPdfReview, mountAdminPdfReview } from "./admin-pdf-review.j
 import {
   getAllOrders,
   getAllServices,
+  getDownloadUrl,
   getSignedUrl,
+  getWalkInUploads,
   observeAuth,
   removeService,
   saveService,
@@ -26,6 +28,7 @@ const currency = new Intl.NumberFormat("en-PH", { minimumFractionDigits: 2, maxi
 const statuses = ["New", "Quoted", "Awaiting payment", "Paid", "Printing", "Ready for pickup", "Completed", "Cancelled"];
 let services = [];
 let orders = [];
+let walkInUploads = [];
 let adminUserId = null;
 let toastTimeout;
 
@@ -393,6 +396,59 @@ function renderOrders() {
   });
 }
 
+function formatFileSize(bytes) {
+  const size = Number(bytes);
+  if (!Number.isFinite(size) || size < 0) return "Size unavailable";
+  if (size < 1024) return `${size} B`;
+  if (size < 1024 * 1024) return `${Math.ceil(size / 1024)} KB`;
+  return `${(size / 1024 / 1024).toFixed(1)} MB`;
+}
+
+function renderWalkInUploads() {
+  const list = document.querySelector("#walkin-uploads-list");
+  if (!walkInUploads.length) {
+    list.innerHTML = '<div class="table-empty">No walk-in files have been uploaded.</div>';
+    return;
+  }
+  const batches = new Map();
+  walkInUploads.forEach((upload) => {
+    if (!batches.has(upload.batch_id)) batches.set(upload.batch_id, []);
+    batches.get(upload.batch_id).push(upload);
+  });
+  list.innerHTML = [...batches.entries()].map(([batchId, uploads]) => `
+    <article class="order-card">
+      <div class="order-card-head">
+        <div><h3>Walk-in upload</h3><p class="order-card-meta">${escapeHtml(formatOrderDate(uploads[0].created_at))} · ${uploads.length} file${uploads.length === 1 ? "" : "s"} · Reference ${escapeHtml(batchId.slice(0, 8))}</p></div>
+      </div>
+      <div class="order-items">${uploads.map((upload) => `
+        <div class="order-item-row">
+          <div class="order-item-main"><strong>${escapeHtml(upload.file_name)}</strong><span>${formatFileSize(upload.file_size)}</span></div>
+          <button class="text-button" type="button" data-open-walkin-file="${escapeHtml(upload.storage_path)}">Download file</button>
+        </div>
+      `).join("")}</div>
+    </article>
+  `).join("");
+}
+
+async function loadWalkInUploads() {
+  const status = document.querySelector("#walkin-uploads-status");
+  showMessage(status, "Loading walk-in uploads…");
+  try {
+    walkInUploads = await getWalkInUploads();
+    showMessage(status, "");
+    renderWalkInUploads();
+  } catch (error) {
+    console.error("Unable to load walk-in uploads.", error);
+    showMessage(status, "Could not load walk-in uploads. Check the walkin_uploads table and admin row-level security.", true);
+  }
+}
+
+function clearWalkInUploads() {
+  walkInUploads = [];
+  document.querySelector("#walkin-uploads-list").replaceChildren();
+  showMessage(document.querySelector("#walkin-uploads-status"), "");
+}
+
 function csvCell(value) {
   const raw = String(value ?? "");
   const text = /^[\s]*[=+\-@]/.test(raw) ? `'${raw}` : raw;
@@ -435,6 +491,7 @@ if (!isSupabaseConfigured()) {
     if (!user || user.is_anonymous) {
       adminUserId = null;
       clearOrderPdfReviews();
+      clearWalkInUploads();
       showLogin();
       return;
     }
@@ -460,11 +517,32 @@ document.querySelectorAll("[data-admin-tab]").forEach((tab) => tab.addEventListe
   });
   document.querySelectorAll("[data-admin-panel]").forEach((panel) => { panel.hidden = panel.dataset.adminPanel !== tab.dataset.adminTab; });
   if (tab.dataset.adminTab === "orders") loadOrders();
+  if (tab.dataset.adminTab === "walkin") loadWalkInUploads();
 }));
 
 document.querySelector("#order-status-filter").addEventListener("change", renderOrders);
 document.querySelector("#refresh-orders").addEventListener("click", loadOrders);
 document.querySelector("#export-orders").addEventListener("click", exportOrders);
+document.querySelector("#refresh-walkin-uploads").addEventListener("click", loadWalkInUploads);
+
+document.querySelector("#walkin-uploads-list").addEventListener("click", async (event) => {
+  const button = event.target.closest("[data-open-walkin-file]");
+  if (!button) return;
+  button.disabled = true;
+  const popup = window.open("about:blank", "_blank");
+  if (popup) popup.opener = null;
+  try {
+    const url = await getDownloadUrl(button.dataset.openWalkinFile);
+    if (!popup) throw new Error("The browser blocked the new tab.");
+    popup.location.href = url;
+  } catch (error) {
+    popup?.close();
+    console.error("Unable to create a signed walk-in file URL.", error);
+    showToast(popup ? "Could not download this file. It may have been removed or storage access was denied." : "Allow pop-ups to download walk-in files.", true);
+  } finally {
+    button.disabled = false;
+  }
+});
 
 document.querySelector("#orders-list").addEventListener("change", async (event) => {
   const select = event.target.closest("[data-order-status]");
