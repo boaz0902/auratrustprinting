@@ -12,7 +12,7 @@ import {
   updateOrderQuote,
   updateOrderStatus
 } from "./supabase.js";
-import { calculatePrintingSummary, formatPrintPrice, printPricing } from "./print-pricing.js";
+import { pageClassificationLabels, summarizePageClassifications } from "./print-pricing.js";
 
 const loginView = document.querySelector("#login-view");
 const dashboardView = document.querySelector("#dashboard-view");
@@ -54,7 +54,10 @@ function priceSummary(service) {
     const prices = variants.map((variant) => variant.price)
       .filter((price) => price !== null && price !== undefined && price !== "")
       .map(Number).filter(Number.isFinite);
-    return prices.length ? `From ₱${currency.format(Math.min(...prices))}` : "Staff will quote";
+    if (prices.length > 1 && prices.includes(0)) return "See listed price tiers";
+    if (prices.length) return `From ₱${currency.format(Math.min(...prices))}`;
+    if (variants.some((variant) => variant.priceLabel)) return "See listed price tiers";
+    return "Staff will quote";
   }
   return service.price !== null && service.price !== undefined && service.price !== "" && Number.isFinite(Number(service.price))
     ? `₱${currency.format(Number(service.price))}`
@@ -103,7 +106,18 @@ function startEditing(serviceId) {
   serviceForm.elements.price.value = service.price ?? "";
   serviceForm.elements.sortOrder.value = Number(service.sort_order || 0);
   serviceForm.elements.variants.value = (service.variants || [])
-    .map((variant) => `${variant.label} | ${variant.price}`).join("\n");
+    .map((variant) => {
+      const amount = variant.price !== null && variant.price !== undefined
+        ? variant.price
+        : variant.priceLabel || "";
+      const minimum = Number.isInteger(Number(variant.minimumQuantity)) && Number(variant.minimumQuantity) > 0
+        ? `min=${variant.minimumQuantity}`
+        : "";
+      const display = variant.priceLabel && variant.price !== null && variant.price !== undefined
+        ? `display=${variant.priceLabel}`
+        : "";
+      return `${variant.label} | ${amount} | ${variant.unit || ""} | ${minimum} | ${display}`;
+    }).join("\n");
   serviceForm.elements.popular.checked = Boolean(service.popular);
   serviceForm.elements.visible.checked = Boolean(service.visible);
   document.querySelector("#editor-title").textContent = "Edit service";
@@ -126,17 +140,31 @@ function readFormValues() {
   const form = serviceForm.elements;
   const variants = form.variants.value.trim()
     ? form.variants.value.trim().split(/\r?\n/).map((line, index) => {
-      const separator = line.lastIndexOf("|");
-      if (separator < 1) throw new Error(`Variant line ${index + 1} must use the format label | price.`);
-      const label = line.slice(0, separator).trim();
-      const price = Number(line.slice(separator + 1).trim());
-      if (!label || !Number.isFinite(price) || price <= 0) throw new Error(`Variant line ${index + 1} needs a label and a price greater than zero.`);
-      return { label, price };
+      const [rawLabel, rawAmount = "", unit = "", ...metadata] = line.split("|").map((part) => part.trim());
+      const amount = rawAmount.trim();
+      const numericPrice = amount !== "" && Number.isFinite(Number(amount)) && Number(amount) >= 0
+        ? Number(amount)
+        : null;
+      const minimumEntry = metadata.find((part) => /^min=/i.test(part));
+      const displayEntry = metadata.find((part) => /^display=/i.test(part));
+      const minimumQuantity = minimumEntry ? Number(minimumEntry.slice(4)) : null;
+      if (!rawLabel) throw new Error(`Variant line ${index + 1} needs a label.`);
+      if (minimumEntry && (!Number.isInteger(minimumQuantity) || minimumQuantity < 1 || minimumQuantity > 500)) {
+        throw new Error(`Variant line ${index + 1} has an invalid minimum quantity.`);
+      }
+      return {
+        label: rawLabel,
+        price: numericPrice,
+        ...(numericPrice === null && amount ? { priceLabel: amount } : {}),
+        ...(displayEntry ? { priceLabel: displayEntry.slice("display=".length) } : {}),
+        ...(unit ? { unit } : {}),
+        ...(minimumQuantity ? { minimumQuantity } : {})
+      };
     })
     : [];
   const price = form.price.value.trim() ? Number(form.price.value) : null;
-  if (!variants.length && (!Number.isFinite(price) || price <= 0)) {
-    throw new Error("Enter a single price greater than zero, or add at least one valid price variant.");
+  if (!variants.length && (!Number.isFinite(price) || price < 0)) {
+    throw new Error("Enter a non-negative single price, or add at least one valid price variant.");
   }
   const sortOrder = Number(form.sortOrder.value);
   if (!Number.isInteger(sortOrder)) throw new Error("Sort order must be a whole number.");
@@ -238,6 +266,12 @@ function isPdfOrderItem(item) {
     || /\.pdf$/i.test(item.fileName || "");
 }
 
+function isDocxOrderItem(item) {
+  return String(item.fileType || "").toLowerCase()
+      === "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+    || /\.docx$/i.test(item.fileName || "");
+}
+
 function renderOrderItem(item) {
   const fileActions = item.storagePath
     ? `<button class="text-button" type="button" data-open-file="${escapeHtml(item.storagePath)}">Open / download</button>`
@@ -252,9 +286,9 @@ function renderOrderItem(item) {
   </div>`;
 }
 
-function orderHasPdf(order) {
+function orderHasSmartDocument(order) {
   return (Array.isArray(order.items) ? order.items : [])
-    .some((item) => item.storagePath && isPdfOrderItem(item));
+    .some((item) => item.storagePath && (isPdfOrderItem(item) || isDocxOrderItem(item)));
 }
 
 function renderOrderPrintingSummary(orderId, files) {
@@ -262,14 +296,14 @@ function renderOrderPrintingSummary(orderId, files) {
     .find((element) => element.dataset.adminOrderPrintingSummary === orderId);
   if (!panel) return;
   const body = panel.querySelector("[data-admin-order-printing-summary-body]");
-  const summary = calculatePrintingSummary(files);
+  const summary = summarizePageClassifications(files);
   body.replaceChildren();
 
-  for (const classification of Object.keys(printPricing)) {
+  for (const classification of Object.keys(pageClassificationLabels)) {
     const count = summary.counts[classification] || 0;
     if (!count) continue;
     const line = document.createElement("p");
-    line.textContent = `${classification}: ${count} × ${formatPrintPrice(printPricing[classification].unitPrice)} = ${formatPrintPrice(summary.categorySubtotals[classification])}`;
+    line.textContent = `${pageClassificationLabels[classification]}: ${count}`;
     body.append(line);
   }
 
@@ -294,23 +328,10 @@ function renderOrderPrintingSummary(orderId, files) {
     body.append(line);
   }
 
-  const incomplete = summary.pagesPendingAnalysis > 0
-    || summary.pagesNeedingReview > 0
-    || summary.filesPendingAnalysis > 0
-    || summary.filesNeedingManualReview > 0;
-  const total = document.createElement("p");
-  total.className = "admin-order-printing-total";
-  total.textContent = summary.hasPricedPages
-    ? `${incomplete ? "Estimated subtotal (incomplete)" : "Estimated subtotal"}: ${formatPrintPrice(summary.subtotal)}`
-    : "Estimated subtotal: Not available until pages are classified.";
-  body.append(total);
-
-  if (incomplete) {
-    const note = document.createElement("p");
-    note.className = "admin-order-printing-notice";
-    note.textContent = "This estimate is not the final order price and may change after admin review.";
-    body.append(note);
-  }
+  const note = document.createElement("p");
+  note.className = "admin-order-printing-notice";
+  note.textContent = "Page classification is not a price quote. Use the official catalog options and confirm the final price with the customer.";
+  body.append(note);
 }
 
 document.addEventListener("admin-pdf-pricing-change", (event) => {
@@ -340,15 +361,16 @@ function renderOrders() {
   orderList.innerHTML = filtered.map((order) => `
     <article class="order-card">
       <div class="order-card-head">
-        <div><h3>${escapeHtml(order.order_number)}</h3><p class="order-card-meta">${escapeHtml(order.customer_name)} · ${escapeHtml(order.mobile)} · ${escapeHtml(order.contact_method || "Contact method not set")} · ${escapeHtml(order.contact_handle || "")}<br>${escapeHtml(order.pickup_or_delivery)}${order.preferred_pickup_date ? ` · Preferred date ${escapeHtml(order.preferred_pickup_date)}` : ""} · ${escapeHtml(formatOrderDate(order.created_at))}</p></div>
+        <div><h3>${escapeHtml(order.order_number)}</h3><p class="order-card-meta">${escapeHtml(order.customer_name)} · ${escapeHtml(order.mobile)}${order.contact_method ? ` · ${escapeHtml(order.contact_method)}` : ""}${order.contact_handle ? ` · Messenger: ${escapeHtml(order.contact_handle)}` : ""}<br><strong>${escapeHtml(order.pickup_or_delivery || "Fulfillment not set")}</strong>${order.preferred_pickup_date ? ` · Preferred date ${escapeHtml(order.preferred_pickup_date)}` : ""} · ${escapeHtml(formatOrderDate(order.created_at))}</p></div>
         <label class="sr-only" for="status-${escapeHtml(order.id)}">Order status</label>
         <select id="status-${escapeHtml(order.id)}" class="order-status-select" data-order-status="${escapeHtml(order.id)}" aria-label="Change status for ${escapeHtml(order.order_number)}">${statuses.map((status) => `<option ${status === order.status ? "selected" : ""}>${status}</option>`).join("")}</select>
       </div>
       <div class="order-items">${(Array.isArray(order.items) ? order.items : []).map(renderOrderItem).join("")}</div>
-      ${orderHasPdf(order) ? `
+      ${order.pickup_or_delivery === "Delivery" ? `<p class="order-fulfillment-detail"><strong>Delivery address:</strong> ${escapeHtml(order.delivery_address || "Not provided")} · <strong>Barangay:</strong> ${escapeHtml(order.delivery_barangay || "Not provided")} · <strong>Landmark:</strong> ${escapeHtml(order.delivery_landmark || "Not provided")}</p>` : ""}
+      ${orderHasSmartDocument(order) ? `
         <section class="admin-order-printing-summary" data-admin-order-printing-summary="${escapeHtml(order.id)}">
           <h4>Smart Printing Estimate</h4>
-          <div data-admin-order-printing-summary-body><p>Expand the PDF review panels to load saved classifications.</p></div>
+          <div data-admin-order-printing-summary-body><p>Expand the PDF/DOCX review panels to load saved classifications.</p></div>
         </section>
         <div class="admin-pdf-review-order" data-admin-pdf-review-order="${escapeHtml(order.id)}"></div>
       ` : ""}
@@ -378,10 +400,11 @@ function csvCell(value) {
 }
 
 function exportOrders() {
-  const header = ["Order reference", "Created", "Status", "Customer", "Mobile", "Contact method", "Contact handle", "Pickup or delivery", "Preferred pickup date", "Estimated total", "Final total", "Customer notes", "Internal note", "Files"];
+  const header = ["Order reference", "Created", "Status", "Customer", "Mobile", "Contact method", "Contact handle", "Pickup or delivery", "Delivery address", "Barangay", "Landmark", "Preferred pickup date", "Estimated total", "Final total", "Customer notes", "Internal note", "Files"];
   const rows = orders.map((order) => [
     order.order_number, order.created_at, order.status, order.customer_name, order.mobile,
-    order.contact_method, order.contact_handle, order.pickup_or_delivery, order.preferred_pickup_date,
+    order.contact_method, order.contact_handle, order.pickup_or_delivery,
+    order.delivery_address, order.delivery_barangay, order.delivery_landmark, order.preferred_pickup_date,
     order.estimated_total, order.final_total, order.customer_notes, order.internal_note,
     (Array.isArray(order.items) ? order.items : []).map((item) => `${item.fileName || ""}: ${(Array.isArray(item.selections) ? item.selections : []).map((selection) => selection.serviceName).join(", ")}`).join(" | ")
   ]);

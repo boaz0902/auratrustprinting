@@ -1,6 +1,6 @@
 import { analyzeColorPixels } from "./color-detector.js";
 import { classifyPdfPage } from "./page-classifier.js";
-import { calculatePrintingSummary, formatPrintPrice, printPricing } from "./print-pricing.js";
+import { pageClassificationLabels, summarizePageClassifications } from "./print-pricing.js";
 
 const PDFJS_VERSION = "4.10.38";
 const PDFJS_MODULE_URL = `https://cdn.jsdelivr.net/npm/pdfjs-dist@${PDFJS_VERSION}/build/pdf.min.mjs`;
@@ -67,7 +67,7 @@ function makePreview(entry) {
   const filePricing = document.createElement("section");
   filePricing.className = "pdf-file-pricing";
   const filePricingHeading = document.createElement("h4");
-  filePricingHeading.textContent = "This PDF’s estimate";
+  filePricingHeading.textContent = "Page analysis · not a price quote";
   const filePricingContent = document.createElement("div");
   filePricingContent.className = "pdf-file-pricing-content";
   filePricing.append(filePricingHeading, filePricingContent);
@@ -103,65 +103,46 @@ function renderFilePricing(state) {
 
   if (state.analysisStatus === "failed") {
     const message = document.createElement("p");
-    message.textContent = "Automatic pricing is unavailable for this PDF. Staff will need to review it.";
+    message.textContent = "Automatic page analysis is unavailable. Staff will review this file.";
     container.append(message);
     return;
   }
 
-  const summary = calculatePrintingSummary([{
+  const summary = summarizePageClassifications([{
     fileId: state.fileId,
     fileName: state.fileName,
     analysisStatus: state.analysisStatus,
     classifications: Array.from(state.slots.values(), (slot) => slot.classification)
   }]).files[0];
-
+  const pagesNeedingReview = summary.counts["NEEDS REVIEW"];
   if (state.slots.size === 0) {
     const message = document.createElement("p");
-    message.textContent = "Analyzing PDF pages. This file’s estimate will appear when analysis is complete.";
+    message.textContent = "Analyzing PDF pages. Results will appear when analysis is complete.";
     container.append(message);
     return;
   }
 
-  Object.entries(printPricing).forEach(([classification, pricing]) => {
+  Object.entries(pageClassificationLabels).forEach(([classification, label]) => {
+    if (!summary.counts[classification]) return;
     const line = document.createElement("p");
-    const count = summary.counts[classification];
-    const subtotal = summary.categorySubtotals[classification];
-    line.textContent = `${pricing.label}: ${count} × ${formatPrintPrice(pricing.unitPrice)} = ${formatPrintPrice(subtotal)}`;
+    line.textContent = `${label}: ${summary.counts[classification]}`;
     container.append(line);
   });
 
-  const review = document.createElement("p");
-  review.textContent = `Pages needing review: ${summary.counts["NEEDS REVIEW"]}`;
-  container.append(review);
-  if (summary.pagesNeedingReview > 0) {
+  if (pagesNeedingReview > 0) {
     const pendingReview = document.createElement("p");
-    pendingReview.textContent = `Pending review: ${summary.pagesNeedingReview} ${summary.pagesNeedingReview === 1 ? "page" : "pages"}`;
+    pendingReview.textContent = `Pages needing review: ${pagesNeedingReview}`;
     container.append(pendingReview);
   }
-
   if (summary.pagesPendingAnalysis > 0) {
     const pending = document.createElement("p");
     pending.textContent = `Pages still analyzing: ${summary.pagesPendingAnalysis}`;
     container.append(pending);
   }
-
-  const subtotal = document.createElement("p");
-  subtotal.className = "pdf-file-pricing-total";
-  if (summary.hasPricedPages) {
-    subtotal.textContent = `Estimated subtotal: ${formatPrintPrice(summary.subtotal)}`;
-  } else if (summary.pagesNeedingReview > 0) {
-    subtotal.textContent = "Estimated subtotal: Not available until pages are manually resolved.";
-  } else {
-    subtotal.textContent = "Estimated subtotal: Not available until PDF analysis completes.";
-  }
-  container.append(subtotal);
-
-  if (summary.pagesNeedingReview > 0 || summary.pagesPendingAnalysis > 0) {
-    const notice = document.createElement("p");
-    notice.className = "pdf-file-pricing-notice";
-    notice.textContent = "This estimate excludes pages needing review or still being analyzed; the final price may change after admin verification.";
-    container.append(notice);
-  }
+  const notice = document.createElement("p");
+  notice.className = "pdf-file-pricing-notice";
+  notice.textContent = "Choose a catalog option for pricing. Staff confirms the final amount.";
+  container.append(notice);
 }
 
 function setClassification(state, slot, classification) {

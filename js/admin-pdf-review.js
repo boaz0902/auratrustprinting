@@ -5,7 +5,8 @@ import {
   refreshAutomaticPageClassification,
   saveOrderPageCorrection,
 } from "./supabase.js";
-import { calculatePrintingSummary, formatPrintPrice, printPricing } from "./print-pricing.js";
+import { pageClassificationLabels, summarizePageClassifications } from "./print-pricing.js";
+import { analyzeDocxPage, renderDocxPages } from "./docx-preview.js";
 
 const classificationOptions = [
   "FULL-PAGE COLOR",
@@ -22,6 +23,12 @@ let pdfJsPromise;
 function isPdf(item) {
   return String(item.fileType || "").toLowerCase() === "application/pdf"
     || /\.pdf$/i.test(item.fileName || "");
+}
+
+function isDocx(item) {
+  return String(item.fileType || "").toLowerCase()
+      === "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+    || /\.docx$/i.test(item.fileName || "");
 }
 
 function effectiveClassification(record) {
@@ -66,13 +73,13 @@ function statusForPricing(state) {
 
 function reviewFailureMessage(error, phase) {
   if (error?.name === "PasswordException") {
-    return "This PDF is password-protected and cannot be previewed.";
+    return "This document is password-protected and cannot be previewed.";
   }
   if (error?.name === "InvalidPDFException" || error?.name === "FormatError") {
-    return "This PDF is invalid or corrupted and could not be rendered.";
+    return "This document is invalid or corrupted and could not be rendered.";
   }
   if (error?.name === "MissingPDFException") {
-    return "The PDF is no longer available in private order storage.";
+    return "The document is no longer available in private order storage.";
   }
   if (phase === "saved classifications") {
     return "Could not load saved classifications. Check the connection and admin database permissions.";
@@ -81,11 +88,11 @@ function reviewFailureMessage(error, phase) {
     return "Could not access this private PDF. Confirm the admin session and that the file still exists.";
   }
   if (phase === "PDF.js") return "PDF.js could not be loaded. Check the network connection and retry.";
-  return "Could not load PDF.js or finish rendering this PDF.";
+  return "Could not load the document renderer or finish rendering this file.";
 }
 
 function renderFilePricing(state) {
-  const analysis = calculatePrintingSummary([{
+  const analysis = summarizePageClassifications([{
     fileId: state.storagePath,
     fileName: state.fileName,
     analysisStatus: statusForPricing(state),
@@ -95,7 +102,7 @@ function renderFilePricing(state) {
   container.replaceChildren();
 
   const heading = document.createElement("strong");
-  heading.textContent = "PDF estimate";
+  heading.textContent = "Page analysis · not a price estimate";
   container.append(heading);
 
   if (state.analysisStatus === "unloaded") {
@@ -112,28 +119,12 @@ function renderFilePricing(state) {
     return;
   }
 
-  for (const category of Object.keys(printPricing)) {
+  for (const category of Object.keys(pageClassificationLabels)) {
     const count = analysis.counts[category] || 0;
     if (!count) continue;
     const line = document.createElement("p");
-    line.textContent = `${category}: ${count} × ${formatPrintPrice(printPricing[category].unitPrice)} = ${formatPrintPrice(analysis.categorySubtotals[category])}`;
+    line.textContent = `${pageClassificationLabels[category]}: ${count}`;
     container.append(line);
-  }
-
-  if (analysis.hasPricedPages) {
-    const subtotal = document.createElement("p");
-    subtotal.className = "admin-pdf-file-subtotal";
-    const incomplete = analysis.pagesNeedingReview > 0
-      || analysis.pagesPendingAnalysis > 0
-      || state.analysisStatus === "failed";
-    subtotal.textContent = `${incomplete ? "Estimated subtotal (incomplete)" : "Estimated subtotal"}: ${formatPrintPrice(analysis.subtotal)}`;
-    container.append(subtotal);
-  } else {
-    const note = document.createElement("p");
-    note.textContent = analysis.pagesNeedingReview > 0
-      ? "No confirmed subtotal until at least one page is resolved."
-      : "No confirmed subtotal yet.";
-    container.append(note);
   }
 
   if (analysis.pagesNeedingReview > 0) {
@@ -144,7 +135,7 @@ function renderFilePricing(state) {
   if (analysis.pagesNeedingReview > 0 || analysis.pagesPendingAnalysis > 0 || state.analysisStatus === "failed") {
     const notice = document.createElement("p");
     notice.className = "admin-pdf-pricing-notice";
-    notice.textContent = "This estimate is incomplete; the final price may change after review.";
+    notice.textContent = "Choose a catalog option for pricing; staff confirms the final amount.";
     container.append(notice);
   }
 }
@@ -422,14 +413,14 @@ function renderSavedRowsWithoutPdf(state) {
       record,
       record.auto_classification,
       null,
-      "The original PDF preview could not be loaded.",
+      "The original document preview could not be loaded.",
     );
     const pageState = state.pageStates.get(record.page_number);
     applySavedRecord(
       state,
       pageState,
       record,
-      "The original PDF preview could not be loaded.",
+      "The original document preview could not be loaded.",
       false,
     );
     pageState.select.disabled = true;
@@ -449,7 +440,7 @@ function clearRenderedPages(state) {
   state.previewUnavailable = false;
 }
 
-async function analyzePdf(state) {
+async function analyzeDocument(state) {
   if (state.disposed || state.running) return;
   state.running = true;
   state.started = true;
@@ -461,6 +452,9 @@ async function analyzePdf(state) {
   publishOrderSummary(state.orderId);
   setStatus(state, "Loading saved page classifications…", "loading");
   let pdf = null;
+  let docx = null;
+  let renderPage;
+  let pageCount = 0;
   let phase = "saved classifications";
 
   try {
@@ -468,37 +462,49 @@ async function analyzePdf(state) {
     if (state.disposed) return;
     state.persistedRecords = new Map(rows.map((row) => [row.page_number, row]));
 
-    setStatus(state, "Loading PDF preview from private storage…", "loading");
-    phase = "PDF.js";
-    const pdfjsLib = await loadPdfJs();
-    phase = "private PDF";
+    setStatus(state, "Loading document preview from private storage…", "loading");
     const file = await downloadOrderFile(state.storagePath);
     if (state.disposed) return;
-    const bytes = new Uint8Array(await file.arrayBuffer());
-    const loadingTask = pdfjsLib.getDocument({ data: bytes });
-    pdf = await loadingTask.promise;
-    state.pageClassifications = Array(pdf.numPages).fill(null);
+    if (state.documentKind === "pdf") {
+      phase = "PDF.js";
+      const pdfjsLib = await loadPdfJs();
+      phase = "private PDF";
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      const loadingTask = pdfjsLib.getDocument({ data: bytes });
+      pdf = await loadingTask.promise;
+      pageCount = pdf.numPages;
+      renderPage = (pageNumber, shouldAnalyze) => renderPdfPage(pdf, pageNumber, shouldAnalyze);
+    } else {
+      phase = "DOCX renderer";
+      docx = await renderDocxPages(file, state.renderSource);
+      pageCount = docx.pages.length;
+      renderPage = async (pageNumber, shouldAnalyze) => {
+        const rendered = await analyzeDocxPage(docx.pages[pageNumber - 1], shouldAnalyze);
+        return { ...rendered, analysisError: rendered.warning };
+      };
+    }
+    state.pageClassifications = Array(pageCount).fill(null);
     state.pagePositionByNumber = new Map(
-      Array.from({ length: pdf.numPages }, (_, index) => [index + 1, index]),
+      Array.from({ length: pageCount }, (_, index) => [index + 1, index]),
     );
     renderFilePricing(state);
     publishOrderSummary(state.orderId);
 
-    phase = "PDF rendering";
+    phase = "document rendering";
     const newRows = [];
     const autoUpdates = [];
     const autoUpdateClassifications = new Map();
     const persistenceErrors = new Map();
-    for (let pageNumber = 1; pageNumber <= pdf.numPages; pageNumber += 1) {
+    for (let pageNumber = 1; pageNumber <= pageCount; pageNumber += 1) {
       if (state.disposed) return;
-      setStatus(state, `Rendering and analyzing page ${pageNumber} of ${pdf.numPages}…`, "loading");
+      setStatus(state, `Rendering and analyzing page ${pageNumber} of ${pageCount}…`, "loading");
       const existing = state.persistedRecords.get(pageNumber) || null;
       const needsAnalysis = !existing || !existing.corrected_classification;
       let rendered;
       try {
-        rendered = await renderPdfPage(pdf, pageNumber, needsAnalysis);
+        rendered = await renderPage(pageNumber, needsAnalysis);
       } catch (error) {
-        console.error(`Could not render PDF page ${pageNumber}.`, error);
+        console.error(`Could not render ${state.documentKind.toUpperCase()} page ${pageNumber}.`, error);
         const pageState = createPageCard(
           state,
           pageNumber,
@@ -515,7 +521,7 @@ async function analyzePdf(state) {
         } else {
           pageState.automatic.textContent = "Automatic: NEEDS REVIEW";
           pageState.reviewStatus.textContent = "Analysis failed · not saved";
-          addPageMessage(pageState, "This page could not be rendered and has not been saved. Retry the PDF analysis.", true);
+          addPageMessage(pageState, "This page could not be rendered and has not been saved. Retry the document analysis.", true);
           newRows.push({ page_number: pageNumber, classification: "NEEDS REVIEW", pageState });
         }
         continue;
@@ -530,9 +536,11 @@ async function analyzePdf(state) {
         rendered.blob,
         rendered.analysisError,
       );
-      pageState.analysisWarning = rendered.analysisError;
+      pageState.analysisWarning = existing?.corrected_classification
+        ? ""
+        : rendered.analysisError;
       if (existing) {
-        if (rendered.analysisError) {
+        if (rendered.analysisError && !existing.corrected_classification) {
           persistenceErrors.set(pageNumber, "Automatic re-analysis failed; the saved classification was retained.");
         }
         applySavedRecord(
@@ -583,7 +591,7 @@ async function analyzePdf(state) {
         const inserted = await insertMissingOrderPageClassifications(insertRows);
         for (const record of inserted) knownRecords.set(record.page_number, record);
       } catch (error) {
-        console.error("Could not save new automatic page classifications.", error);
+        console.error("Could not save new automatic document page classifications.", error);
         for (const { page_number } of newRows) {
           persistenceErrors.set(page_number, "Automatic classification could not be saved. Retry to save it.");
         }
@@ -603,7 +611,7 @@ async function analyzePdf(state) {
         }
       }
     } catch (error) {
-      console.error("Could not refresh saved PDF page classifications.", error);
+      console.error("Could not refresh saved document page classifications.", error);
       for (let pageNumber = 1; pageNumber <= pdfPageCount(state); pageNumber += 1) {
         persistenceErrors.set(
           pageNumber,
@@ -645,29 +653,27 @@ async function analyzePdf(state) {
     setStatus(
       state,
       hasErrors
-        ? "PDF analysis completed, but some saved results need attention. Retry to verify or save them."
-        : "PDF analysis and saved classifications are up to date.",
+        ? "Document analysis completed, but some saved results need attention. Retry to verify or save them."
+          : "Document analysis and saved classifications are up to date.",
       hasErrors ? "partial" : "ready",
     );
     state.started = true;
     renderFilePricing(state);
     publishOrderSummary(state.orderId);
   } catch (error) {
-    console.error("Could not load PDF page review.", error);
+    console.error(`Could not load ${state.documentKind.toUpperCase()} page review.`, error);
     if (pdf) pdf.cleanup();
     if (state.disposed) return;
     state.analysisStatus = "failed";
     renderSavedRowsWithoutPdf(state);
     state.retryButton.hidden = false;
     state.started = false;
-    setStatus(
-      state,
-      `${reviewFailureMessage(error, phase)} Retry safely; saved manual corrections are preserved.`,
-      "error",
-    );
+    if (docx) docx.cleanup();
+    setStatus(state, `${reviewFailureMessage(error, phase)} Retry safely; saved manual corrections are preserved.`, "error");
     renderFilePricing(state);
     publishOrderSummary(state.orderId);
   } finally {
+    docx?.cleanup();
     state.running = false;
   }
 }
@@ -678,34 +684,33 @@ function pdfPageCount(state) {
 
 export function mountAdminPdfReview(container, order, userId) {
   const seenPaths = new Set();
-  const pdfItems = (order.items || []).filter((item) => {
-    if (!isPdf(item) || !item.storagePath || seenPaths.has(item.storagePath)) return false;
+  const documentItems = (order.items || []).filter((item) => {
+    if ((!isPdf(item) && !isDocx(item)) || !item.storagePath || seenPaths.has(item.storagePath)) return false;
     seenPaths.add(item.storagePath);
     return true;
   });
-  if (!pdfItems.length) return () => {};
+  if (!documentItems.length) return () => {};
 
   const section = document.createElement("section");
   section.className = "admin-smart-printing-review";
   const heading = document.createElement("h4");
   heading.textContent = "Smart Printing Review";
   const intro = document.createElement("p");
-  intro.textContent = "Review page classifications and the estimated printing cost. Estimates exclude pages needing review.";
+  intro.textContent = "Review PDF and DOCX page classifications. This analysis does not calculate prices; choose catalog options and confirm final amounts with the customer. DOCX preview pagination can differ from Word.";
   section.append(heading, intro);
 
   const states = [];
-  for (const item of pdfItems) {
-    if (!item.storagePath) continue;
+  for (const item of documentItems) {
     const details = document.createElement("details");
-    details.className = "admin-pdf-review-file";
+    details.className = "admin-pdf-review-file admin-smart-document-review-file";
     details.dataset.storagePath = item.storagePath;
 
     const summary = document.createElement("summary");
-    summary.textContent = escapeText(item.fileName || item.storagePath);
+    summary.textContent = `${isPdf(item) ? "PDF" : "DOCX"} · ${escapeText(item.fileName || item.storagePath)}`;
     const status = document.createElement("p");
     status.className = "admin-pdf-review-status";
     status.setAttribute("role", "status");
-    status.textContent = "Expand to load the private PDF and saved classifications.";
+    status.textContent = `Expand to load this private ${isPdf(item) ? "PDF" : "DOCX"} and saved classifications.`;
     status.dataset.state = "unloaded";
     const summaryState = document.createElement("span");
     summaryState.className = "admin-pdf-review-summary-state";
@@ -720,13 +725,17 @@ export function mountAdminPdfReview(container, order, userId) {
     retryButton.hidden = true;
     const pages = document.createElement("div");
     pages.className = "admin-pdf-review-pages";
+    const renderSource = document.createElement("div");
+    renderSource.className = "admin-docx-render-source";
+    renderSource.setAttribute("aria-hidden", "true");
 
-    details.append(summary, summaryState, status, pricing, retryButton, pages);
+    details.append(summary, summaryState, status, pricing, retryButton, renderSource, pages);
     section.append(details);
     const state = {
       orderId: order.id,
       storagePath: item.storagePath,
       fileName: item.fileName || item.storagePath,
+      documentKind: isPdf(item) ? "pdf" : "docx",
       userId,
       details,
       status,
@@ -734,6 +743,7 @@ export function mountAdminPdfReview(container, order, userId) {
       filePricing: pricing,
       retryButton,
       pages,
+      renderSource,
       pageStates: new Map(),
       pageClassifications: [],
       pagePositionByNumber: new Map(),
@@ -745,9 +755,9 @@ export function mountAdminPdfReview(container, order, userId) {
       disposed: false,
       previewUnavailable: false,
     };
-    retryButton.addEventListener("click", () => analyzePdf(state));
+    retryButton.addEventListener("click", () => analyzeDocument(state));
     details.addEventListener("toggle", () => {
-      if (details.open && !state.started) analyzePdf(state);
+      if (details.open && !state.started) analyzeDocument(state);
     });
     states.push(state);
     registerState(state);

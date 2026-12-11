@@ -24,6 +24,16 @@ function hasPrice(price) {
   return price !== null && price !== undefined && price !== "" && Number.isFinite(Number(price));
 }
 
+function variantPriceText(variant, service) {
+  const label = String(variant.priceLabel || "").trim();
+  if (label) return label;
+  if (hasPrice(variant.price)) {
+    const unit = variant.unit || service.unit;
+    return `${formatPrice(Number(variant.price))}${unit ? ` / ${unit.replace(/^per\s+/i, "")}` : ""}`;
+  }
+  return "Price depends on specifications — contact us for a quotation";
+}
+
 function renderTabs() {
   const categories = ["All", ...new Set(services.map((service) => service.category).filter(Boolean))];
   if (!categories.includes(selectedCategory)) selectedCategory = "All";
@@ -37,12 +47,16 @@ function renderTabs() {
 function renderService(service) {
   const variants = Array.isArray(service.variants) ? service.variants : [];
   const prices = variants.map((variant) => variant.price).filter(hasPrice).map(Number);
+  const startingPrices = prices.filter((price) => price > 0);
   const priceContent = `
-    ${prices.length ? `<div class="service-price-row"><span class="starting-label">Starting at</span><span class="service-price"><span class="currency">₱</span>${currency.format(Math.min(...prices))}</span></div>` : ""}
+    ${prices.length ? `<div class="service-price-row"><span class="starting-label">${startingPrices.length ? "Starting at" : "Price"}</span><span class="service-price"><span class="currency">₱</span>${currency.format(Math.min(...(startingPrices.length ? startingPrices : prices)))}</span></div>` : ""}
     ${hasPrice(service.price) ? `<div class="service-price-row"><span class="service-price"><span class="currency">₱</span>${currency.format(Number(service.price))}</span><span class="service-unit">${escapeHtml(service.unit)}</span></div>` : ""}
-    ${variants.length ? `<div class="variant-list">${variants.map((variant) => `
-      <div class="variant-row"><span>${escapeHtml(variant.label)}</span><strong>${hasPrice(variant.price) ? formatPrice(Number(variant.price)) : "Price to be confirmed"}</strong></div>
-    `).join("")}</div>` : ""}
+    ${variants.length ? `<details class="service-variant-details">
+      <summary>View all ${variants.length} options and prices</summary>
+      <div class="variant-list">${variants.map((variant) => `
+        <div class="variant-row"><span>${escapeHtml(variant.label)}</span><strong>${escapeHtml(variantPriceText(variant, service))}</strong></div>
+      `).join("")}</div>
+    </details>` : ""}
     ${(service.addons || []).length ? `<div class="variant-list addon-list">${service.addons.map((addon) => `
       <div class="variant-row"><span>${escapeHtml(addon.label)}</span><strong>${hasPrice(addon.price) ? `+${formatPrice(Number(addon.price))}` : "Price to be confirmed"}</strong></div>
     `).join("")}</div>` : ""}
@@ -60,7 +74,7 @@ function renderPrices() {
   const query = searchInput.value.trim().toLocaleLowerCase();
   const filtered = services.filter((service) => {
     const matchesCategory = selectedCategory === "All" || service.category === selectedCategory;
-    const searchable = `${service.name} ${service.category} ${service.description} ${service.unit} ${(service.variants || []).map((variant) => variant.label).join(" ")} ${(service.addons || []).map((addon) => addon.label).join(" ")}`.toLocaleLowerCase();
+    const searchable = `${service.name} ${service.category} ${service.description} ${service.unit} ${(service.variants || []).map((variant) => `${variant.label} ${variant.priceLabel || ""}`).join(" ")} ${(service.addons || []).map((addon) => addon.label).join(" ")}`.toLocaleLowerCase();
     return matchesCategory && searchable.includes(query);
   });
 
@@ -89,7 +103,7 @@ async function loadPrices() {
     const data = await getPublicPriceData();
     services = data.services;
     statusMessage.textContent = services.length
-      ? "Options without a posted rate are marked “Price to be confirmed.”"
+      ? "Ranges, starting prices, and quotation-based options are shown as supplied; staff confirms the final price."
       : "No published services are available yet. Please contact AuraTrust for a quote.";
     if (data.lastUpdated) {
       lastUpdated.textContent = `Prices last updated ${new Intl.DateTimeFormat("en-PH", { dateStyle: "medium" }).format(new Date(data.lastUpdated))}`;

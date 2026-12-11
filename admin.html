@@ -69,9 +69,9 @@
               <label class="admin-field"><span>Category</span><input name="category" maxlength="80" placeholder="e.g. Documents & Photocopy" required></label>
               <label class="admin-field field-wide"><span>Short description</span><input name="description" maxlength="180" required></label>
               <label class="admin-field"><span>Unit</span><input name="unit" maxlength="40" placeholder="per page / per sq. ft." required></label>
-              <label class="admin-field"><span>Single price (₱)</span><input name="price" type="number" min="0.01" step="0.01" inputmode="decimal" placeholder="Leave blank when using variants"></label>
+              <label class="admin-field"><span>Single price (₱)</span><input name="price" type="number" min="0" step="0.01" inputmode="decimal" placeholder="Leave blank when using variants"></label>
               <label class="admin-field"><span>Sort order</span><input name="sortOrder" type="number" step="1" value="0" required></label>
-              <label class="admin-field field-wide"><span>Price variants (optional)</span><textarea name="variants" rows="4" placeholder="Short (8.5 × 11 in) | 3.00&#10;A4 | 3.00"></textarea><small>One per line, in the format: label | price</small></label>
+              <label class="admin-field field-wide"><span>Price variants (optional)</span><textarea name="variants" rows="4" placeholder="Short B&amp;W | 3 | per page&#10;Bulk scan | ₱5–₱7 per page | per page&#10;Chipbag bundle | 12 | per piece | min=20"></textarea><small>One per line: label | price or price description | unit | min=quantity | display=FREE (optional). Leave the minimum field blank when it does not apply.</small></label>
               <div class="admin-checks field-wide">
                 <label><input name="popular" type="checkbox"> Popular</label>
                 <label><input name="visible" type="checkbox" checked> Visible on public price list</label>

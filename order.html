@@ -33,45 +33,47 @@
     <div class="order-shell">
       <div class="order-heading">
         <a class="order-back-link" href="index.html#prices">← Back to price list</a>
-        <p class="eyebrow">AuraTrust · Request a quote</p>
-        <h1>Thoughtfully made, your way.</h1>
+        <p class="eyebrow">AuraTrust · Print quote</p>
+        <h1>Request a print quote.</h1>
+        <p class="order-intro">Share your files and print preferences. We’ll review everything and confirm your final price.</p>
       </div>
-      <nav class="wizard-progress" aria-label="Request progress">
-        <div class="progress-track"><div id="progress-bar"></div></div>
+      <nav class="wizard-progress" aria-label="Step 1 of 4: Upload and review files">
+        <div class="progress-track"><div id="progress-bar" role="progressbar" aria-label="Order progress" aria-valuemin="1" aria-valuemax="4" aria-valuenow="1" style="width: 25%"></div></div>
         <ol>
-          <li class="active" data-step="1" aria-current="step"><span>1</span>Upload</li>
-          <li data-step="2"><span>2</span>Services</li>
+          <li class="active" data-step="1" aria-current="step"><span>1</span>Files</li>
+          <li data-step="2"><span>2</span>Options</li>
           <li data-step="3"><span>3</span>Details</li>
-          <li data-step="4"><span>4</span>Done</li>
+          <li data-step="4"><span>4</span>Submitted</li>
         </ol>
       </nav>
       <section class="wizard-step" data-panel="1" aria-labelledby="upload-title">
-        <p class="order-kicker">01 · Upload</p>
-        <h2 id="upload-title">Share the files for your project.</h2>
+        <p class="order-kicker">Step 1 · Upload and review</p>
+        <h2 id="upload-title">Upload your files</h2>
         <p class="step-copy" id="upload-limits">Add your files to get started. Our staff will review them and confirm the final price.</p>
+        <p class="step-copy order-local-help">Pili og files aron magsugod — choose files to get started.</p>
         <div id="drop-zone" class="drop-zone" role="button" tabindex="0" aria-label="Drop files here or choose files">
           <span class="drop-zone-mark" aria-hidden="true">↑</span>
-          <strong>Drop your files here</strong>
-          <span>Any file type is welcome</span>
-          <span class="drop-zone-formats">Documents · images · design files · and more</span>
+          <strong>Drop files here</strong>
+          <span>Choose a document, image, or design file.</span>
+          <span class="drop-zone-formats">PDF and DOCX files get page previews and local page-classification guidance. All supported files can be sent for a staff quote.</span>
         </div>
         <input id="file-input" class="file-input-native" type="file" multiple aria-label="Choose files to upload">
-        <button id="browse-files" class="button button-outline browse-files-button" type="button">Browse files</button>
+        <button id="browse-files" class="button button-outline browse-files-button" type="button">Select files</button>
         <div id="upload-error" class="form-message error" role="alert" aria-live="polite"></div>
-        <div class="file-list-heading"><span>Your selection</span><span id="file-count" aria-live="polite">0 files</span></div>
-        <div id="file-list" class="file-list" aria-live="polite"></div>
         <section id="printing-summary" class="printing-summary" aria-labelledby="printing-summary-title" hidden>
-          <h3 id="printing-summary-title">Printing Summary</h3>
+          <h3 id="printing-summary-title">Page analysis · not a price quote</h3>
           <div id="printing-summary-lines" class="printing-summary-lines" aria-live="polite"></div>
           <p id="printing-summary-note" class="printing-summary-note"></p>
         </section>
-        <div class="step-actions"><button id="upload-next" class="button button-gradient" type="button" disabled>Choose services <span aria-hidden="true">→</span></button></div>
+        <div class="file-list-heading"><span>Your files</span><span id="file-count" aria-live="polite">0 files</span></div>
+        <div id="file-list" class="file-list" aria-live="polite"></div>
+        <div class="step-actions"><button id="upload-next" class="button button-gradient" type="button" disabled>Continue to print options <span aria-hidden="true">→</span></button></div>
       </section>
 
       <section class="wizard-step" data-panel="2" aria-labelledby="services-title" hidden>
-        <p class="order-kicker">02 · Services</p>
-        <h2 id="services-title">Choose what you have in mind.</h2>
-        <p class="step-copy">Options are matched to each file type. Every amount is an estimate; our staff will confirm the final price.</p>
+        <p class="order-kicker">Step 2 · Print options</p>
+        <h2 id="services-title">Choose your print options</h2>
+        <p class="step-copy">Choose services for each file. Prices come from our current price list. Final amount confirmed by our staff.</p>
         <div id="service-guide-list" class="service-guide-list"></div>
         <div id="service-guide-empty" class="empty-state" hidden><strong>Custom job</strong><p>Our staff will review your file and quote you. You can leave a note and continue.</p></div>
         <div id="service-guide-error" class="form-message error" role="alert" aria-live="polite"></div>
@@ -82,27 +84,52 @@
       </section>
 
       <section class="wizard-step" data-panel="3" aria-labelledby="details-title" hidden>
-        <p class="order-kicker">03 · Details</p>
-        <h2 id="details-title">Where can we reach you?</h2>
+        <p class="order-kicker">Step 3 · Your details</p>
+        <h2 id="details-title">Your contact and order details</h2>
         <form id="customer-details-form" class="customer-details" novalidate>
-          <label class="order-field"><span>Your name <b aria-hidden="true">*</b></span><input name="customerName" maxlength="120" minlength="2" required autocomplete="name"></label>
-          <label class="order-field"><span>Contact number <b aria-hidden="true">*</b></span><input name="mobile" maxlength="24" required inputmode="tel" autocomplete="tel" aria-describedby="mobile-help"><small id="mobile-help">Use a Philippine mobile number, such as 09XXXXXXXXX or +639XXXXXXXXX.</small></label>
-          <label class="order-field"><span>Preferred contact method <b aria-hidden="true">*</b></span><select name="contactMethod" required><option value="">Choose one</option><option>Messenger</option><option>Viber</option><option>WhatsApp</option><option>SMS</option><option>Email</option></select></label>
-          <label class="order-field"><span>Messenger / email handle <small>(optional)</small></span><input name="contactHandle" maxlength="160" autocomplete="email"></label>
-          <label class="order-field"><span>Pickup or delivery <b aria-hidden="true">*</b></span><select name="pickupOrDelivery" required><option value="">Choose one</option><option>Pickup</option><option>Delivery</option></select></label>
-          <label class="order-field"><span>Preferred pickup date <small>(optional)</small></span><input name="preferredPickupDate" type="date"></label>
+          <fieldset class="fulfillment-choice-fieldset field-wide">
+            <legend>How would you like to receive your order? <b aria-hidden="true">*</b></legend>
+            <div class="fulfillment-choice-grid">
+              <label class="fulfillment-choice-card">
+                <input name="pickupOrDelivery" type="radio" value="Pickup" required aria-describedby="fulfillment-error">
+                <span class="fulfillment-choice-icon" aria-hidden="true">⌂</span>
+                <span><strong>Pickup</strong><small>Collect your order from our shop.</small></span>
+                <span class="fulfillment-choice-arrow" aria-hidden="true">→</span>
+              </label>
+              <label class="fulfillment-choice-card">
+                <input name="pickupOrDelivery" type="radio" value="Delivery" required aria-describedby="fulfillment-error">
+                <span class="fulfillment-choice-icon" aria-hidden="true">↗</span>
+                <span><strong>Delivery</strong><small>Have your order brought to you.</small></span>
+                <span class="fulfillment-choice-arrow" aria-hidden="true">→</span>
+              </label>
+            </div>
+            <small id="fulfillment-error" class="field-error" data-field-error="pickupOrDelivery" hidden></small>
+          </fieldset>
+          <label class="order-field"><span>Your name <b aria-hidden="true">*</b></span><input name="customerName" type="text" maxlength="120" minlength="2" required autocomplete="name" aria-describedby="customer-name-error"><small id="customer-name-error" class="field-error" data-field-error="customerName" hidden></small></label>
+          <label class="order-field"><span>Mobile number <b aria-hidden="true">*</b></span><input name="mobile" type="tel" maxlength="24" required inputmode="tel" autocomplete="tel" aria-describedby="mobile-help mobile-error"><small id="mobile-help">Use a Philippine mobile number, such as 09XXXXXXXXX or +639XXXXXXXXX.</small><small id="mobile-error" class="field-error" data-field-error="mobile" hidden></small></label>
+          <label class="order-field field-wide"><span>Messenger name or profile link <small>(optional)</small></span><input name="contactHandle" type="text" maxlength="160" autocomplete="off" placeholder="So we can find you on Messenger"></label>
+          <label class="order-field" data-pickup-field hidden><span>Preferred pickup date <small>(optional)</small></span><input name="preferredPickupDate" type="date"></label>
+          <div class="delivery-fields field-wide" id="delivery-fields" hidden>
+            <h3>Delivery address</h3>
+            <p>Our team will confirm the final price and delivery fee with you before payment.</p>
+            <label class="order-field"><span>Complete address <b aria-hidden="true">*</b></span><textarea name="deliveryAddress" maxlength="300" rows="2" autocomplete="street-address" placeholder="House/building number, street, subdivision or sitio" aria-describedby="delivery-address-error"></textarea><small id="delivery-address-error" class="field-error" data-field-error="deliveryAddress" hidden></small></label>
+            <label class="order-field"><span>Barangay <b aria-hidden="true">*</b></span><input name="deliveryBarangay" type="text" maxlength="120" autocomplete="address-level3" aria-describedby="delivery-barangay-error"><small id="delivery-barangay-error" class="field-error" data-field-error="deliveryBarangay" hidden></small></label>
+            <label class="order-field"><span>Landmark <b aria-hidden="true">*</b></span><input name="deliveryLandmark" type="text" maxlength="200" placeholder="A nearby shop, building, or well-known place" aria-describedby="delivery-landmark-error"><small id="delivery-landmark-error" class="field-error" data-field-error="deliveryLandmark" hidden></small></label>
+          </div>
+          <div class="fulfillment-note field-wide" id="fulfillment-note" aria-live="polite"></div>
           <label class="order-field field-wide"><span>Notes / special instructions <small>(optional)</small></span><textarea name="customerNotes" maxlength="1000" rows="3" placeholder="Anything else we should know?"></textarea></label>
           <label class="honeypot" aria-hidden="true">Leave this field empty<input name="website" tabindex="-1" autocomplete="off"></label>
           <div class="review-summary-wrap field-wide">
-            <h3>Review your request</h3>
+            <h3>Review your order request</h3>
             <div id="review-summary" class="review-summary"></div>
-            <p class="estimate-disclaimer">Estimated. Final price confirmed by our staff.</p>
+            <p class="estimate-disclaimer">This is an estimate. Our staff will confirm the final price.</p>
           </div>
-          <label class="consent-check field-wide"><input name="consent" type="checkbox" required><span>I agree that AuraTrust may contact me about this order and store my files and details for processing. <a href="privacy.html" target="_blank" rel="noopener">Read our short privacy note</a>.</span></label>
+          <label class="consent-check field-wide"><input name="consent" type="checkbox" required aria-describedby="consent-error"><span>I agree that AuraTrust may contact me about this order and store my files and details for processing. <a href="privacy.html" target="_blank" rel="noopener">Read our short privacy note</a>.</span></label>
+          <small id="consent-error" class="field-error field-wide" data-field-error="consent" hidden></small>
           <div id="details-error" class="form-message error field-wide" role="alert" aria-live="polite"></div>
           <div class="step-actions split field-wide">
-            <button id="details-back" class="button button-outline" type="button">← Back to services</button>
-            <button id="submit-order" class="button button-gradient" type="submit">Send quote request <span aria-hidden="true">→</span></button>
+            <button id="details-back" class="button button-outline" type="button">← Back to print options</button>
+            <button id="submit-order" class="button button-gradient" type="submit">Submit my order <span aria-hidden="true">→</span></button>
           </div>
         </form>
       </section>
@@ -110,14 +137,23 @@
       <section class="wizard-step" data-panel="4" aria-labelledby="confirmation-title" hidden>
         <div class="confirmation-card">
           <div class="confirmation-icon" aria-hidden="true">✓</div>
-          <p class="eyebrow">Request received</p>
+          <p class="eyebrow">Request confirmed</p>
           <h2 id="confirmation-title">Thank you.</h2>
-          <p>Our staff will message you with the final price and payment details. Your files will be reviewed before anything is printed.</p>
+          <p>Your request is with our staff. We’ll review your files and services, then contact you to confirm the final quotation. No payment details or screenshot are collected with this request. Delivery orders require a 50% down payment after the quote is confirmed; our staff will send the official GCash number. Pickup orders follow AuraTrust’s existing payment arrangement.</p>
           <div class="order-number"><span>Order reference</span><strong id="confirmed-number"></strong></div>
           <a id="track-order-link" class="button button-gradient" href="track.html">Track your order →</a>
         </div>
       </section>
     </div>
   </main>
+  <dialog id="fulfillment-dialog" class="fulfillment-dialog" aria-labelledby="fulfillment-dialog-title">
+    <div class="fulfillment-dialog-inner">
+      <button class="fulfillment-dialog-close" type="button" data-close-fulfillment aria-label="Close dialog">×</button>
+      <p class="eyebrow" id="fulfillment-dialog-eyebrow">AuraTrust · Order details</p>
+      <h2 id="fulfillment-dialog-title"></h2>
+      <div id="fulfillment-dialog-copy" class="fulfillment-dialog-copy"></div>
+      <button class="button button-gradient" type="button" data-close-fulfillment>Continue <span aria-hidden="true">→</span></button>
+    </div>
+  </dialog>
 </body>
 </html>
