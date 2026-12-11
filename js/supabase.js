@@ -115,10 +115,14 @@ export async function createQuoteOrder(order) {
     p_contact_method: order.contactMethod,
     p_contact_handle: order.contactHandle,
     p_pickup_or_delivery: order.pickupOrDelivery,
+    p_delivery_address: order.deliveryAddress,
+    p_delivery_barangay: order.deliveryBarangay,
+    p_delivery_landmark: order.deliveryLandmark,
     p_preferred_pickup_date: order.preferredPickupDate,
     p_customer_notes: order.customerNotes,
     p_estimated_total: order.estimatedTotal,
     p_terms_accepted_at: order.termsAcceptedAt,
+    p_website: order.website,
     p_items: order.items
   });
   if (error) throw error;
