@@ -8,7 +8,7 @@ export const businessInfo = {
   directionsUrl: "",
   phone: "09513748020",
   email: "auratrustprinting@gmail.com",
-  facebookUrl: "https://facebook.com/",
+  facebookUrl: "https://www.facebook.com/profile.php?id=61596012702287",
   facebookName: "AuraTrust Printing & Digital Services",
   hours: "Monday–Saturday, 8:00 AM–6:00 PM"
 };

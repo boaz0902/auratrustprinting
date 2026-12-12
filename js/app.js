@@ -135,6 +135,7 @@ function renderContact() {
   const footerEntries = [
     ["Call us", `<a href="tel:${escapeHtml(businessInfo.phone.replace(/[^\d+]/g, ""))}">${escapeHtml(businessInfo.phone)}</a>`],
     ["Email", `<a href="mailto:${escapeHtml(businessInfo.email)}">${escapeHtml(businessInfo.email)}</a>`],
+    ["Facebook", `<a href="${escapeHtml(businessInfo.facebookUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml(businessInfo.facebookName)} ↗</a>`],
     ["Visit", escapeHtml(businessInfo.address)]
   ];
   document.querySelector("#footer-contact-details").innerHTML = footerEntries.map(([label, value]) => `
