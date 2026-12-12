@@ -132,6 +132,14 @@ function renderContact() {
   document.querySelector("#contact-details").innerHTML = entries.map(([label, value]) => `
     <div class="contact-item"><p class="contact-item-label">${label}</p><div class="contact-item-value">${value}</div></div>
   `).join("");
+  const footerEntries = [
+    ["Call us", `<a href="tel:${escapeHtml(businessInfo.phone.replace(/[^\d+]/g, ""))}">${escapeHtml(businessInfo.phone)}</a>`],
+    ["Email", `<a href="mailto:${escapeHtml(businessInfo.email)}">${escapeHtml(businessInfo.email)}</a>`],
+    ["Visit", escapeHtml(businessInfo.address)]
+  ];
+  document.querySelector("#footer-contact-details").innerHTML = footerEntries.map(([label, value]) => `
+    <div class="footer-contact-item"><span>${label}</span><div>${value}</div></div>
+  `).join("");
   document.querySelectorAll("[data-contact-link]").forEach((link) => {
     link.href = businessInfo.facebookUrl;
     link.target = "_blank";

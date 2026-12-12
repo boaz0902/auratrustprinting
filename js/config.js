@@ -3,11 +3,11 @@ export const SUPABASE_URL = "https://gzyluszzrrlhqcwoilfr.supabase.co";
 export const SUPABASE_ANON_KEY = "sb_publishable_T22ecdd7VLf91L8TqN4jug_N9AQea2m";
 
 export const businessInfo = {
-  address: "Add your shop address",
+  address: "Prk1 Salvacion Panabo City",
   pickupInstructions: "",
   directionsUrl: "",
-  phone: "+63 900 000 0000",
-  email: "hello@auratrust.example",
+  phone: "09513748020",
+  email: "auratrustprinting@gmail.com",
   facebookUrl: "https://facebook.com/",
   facebookName: "AuraTrust Printing & Digital Services",
   hours: "Monday–Saturday, 8:00 AM–6:00 PM"
